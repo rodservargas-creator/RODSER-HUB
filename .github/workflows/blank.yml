@@ -1,40 +1,37 @@
-name: Descomprimir dentro del repositorio
+name: Descomprimir ZIP
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ "main" ]
+    paths:
+      - '*.zip'
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  unpack-in-repo:
+  unzip:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@v4
 
-      - name: Descomprimir ZIPs en la carpeta del repositorio
+      - name: Descomprimir
         run: |
+          shopt -s nullglob
           for z in *.zip; do
-            if [ -f "$z" ]; then
-              echo "Extrayendo $z..."
-              unzip -o "$z" -d .
-            fi
+            rm -rf /tmp/x && mkdir /tmp/x
+            unzip -q "$z" -d /tmp/x
+            n=$(ls -A /tmp/x | wc -l)
+            first="/tmp/x/$(ls -A /tmp/x | head -n1)"
+            if [ "$n" = "1" ] && [ -d "$first" ]; then src="$first"; else src=/tmp/x; fi
+            cp -a "$src"/. .
+            rm "$z"
           done
 
-      - name: Guardar archivos extraidos en el repositorio
+      - name: Guardar cambios
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
           git add -A
-          if ! git diff --staged --quiet; then
-            git commit -m "Descomprimir archivos del proyecto"
-            git push
-          else
-            echo "No hay cambios nuevos para guardar."
-          fi
-          
+          git diff --cached --quiet || git commit -m "Proyecto descomprimido"
+          git push
