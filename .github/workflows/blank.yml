@@ -24,6 +24,10 @@ jobs:
             n=$(ls -A /tmp/x | wc -l)
             first="/tmp/x/$(ls -A /tmp/x | head -n1)"
             if [ "$n" = "1" ] && [ -d "$first" ]; then src="$first"; else src=/tmp/x; fi
+            if [ -f "$src/.github/workflows/build-apk.yml" ]; then
+              cp "$src/.github/workflows/build-apk.yml" ./build-apk.yml.copiar
+            fi
+            rm -rf "$src/.github"
             cp -a "$src"/. .
             rm "$z"
           done
