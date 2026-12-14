@@ -12,20 +12,22 @@ jobs:
       - name: Checkout repositorio
         uses: actions/checkout@v4
 
-      - name: Descomprimir paquetes ZIP disponibles
+      - name: Descomprimir todos los ZIP con su estructura de carpetas
         run: |
-          mkdir -p proyecto_descomprimido
+          rm -rf extraido
+          mkdir -p extraido
           for z in *.zip; do
             if [ -f "$z" ]; then
-              echo "Descomprimiendo $z..."
-              unzip -o "$z" -d proyecto_descomprimido
+              echo "Extrayendo: $z"
+              unzip -o "$z" -d extraido
             fi
           done
-          ls -la proyecto_descomprimido
+          echo "--- Carpetas y archivos extraidos ---"
+          find extraido -maxdepth 4
 
-      - name: Subir archivos descomprimidos como artefacto
+      - name: Subir todo lo descomprimido como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: Proyecto-Descomprimido
-          path: proyecto_descomprimido/**
+          path: extraido/**
           
