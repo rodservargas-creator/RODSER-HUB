@@ -12,6 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-
-rootProject.name = "RodserHub"
+rootProject.name = "RODSER-HUB"
 include(":app")
