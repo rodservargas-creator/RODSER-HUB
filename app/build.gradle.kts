@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.rodser.hub"
+    namespace = "com.rodserhub.panel"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.rodser.hub"
+        applicationId = "com.rodserhub.panel"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
@@ -51,6 +51,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
