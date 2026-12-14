@@ -1,33 +1,40 @@
-name: Descomprimir y Preparar Proyecto
+name: Descomprimir dentro del repositorio
 
 on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
 
+permissions:
+  contents: write
+
 jobs:
-  unpack:
+  unpack-in-repo:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Descomprimir todos los ZIP con su estructura de carpetas
+      - name: Descomprimir ZIPs en la carpeta del repositorio
         run: |
-          rm -rf extraido
-          mkdir -p extraido
           for z in *.zip; do
             if [ -f "$z" ]; then
-              echo "Extrayendo: $z"
-              unzip -o "$z" -d extraido
+              echo "Extrayendo $z..."
+              unzip -o "$z" -d .
             fi
           done
-          echo "--- Carpetas y archivos extraidos ---"
-          find extraido -maxdepth 4
 
-      - name: Subir todo lo descomprimido como artefacto
-        uses: actions/upload-artifact@v4
-        with:
-          name: Proyecto-Descomprimido
-          path: extraido/**
+      - name: Guardar archivos extraidos en el repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --staged --quiet; then
+            git commit -m "Descomprimir archivos del proyecto"
+            git push
+          else
+            echo "No hay cambios nuevos para guardar."
+          fi
           
