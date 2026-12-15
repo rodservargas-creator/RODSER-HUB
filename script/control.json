@@ -5,7 +5,7 @@
   "force_update": false,
   "min_version": "1.0.0",
   "status_message": "Sistema operativo",
-  "public_key": "Japon505",
+  "public_key": "Japon",
   "active_script": "Duels.lua",
   "script_raw_url": "https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Duels.lua",
   "loader_command": "loadstring(game:HttpGet(\"https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Duels.lua\"))()",
@@ -18,5 +18,5 @@
   "revoked_sessions": [
     "cliente_demo_01"
   ],
-  "updated_at_ms": 1797307095262
+  "updated_at_ms": 1797307111895
 }
