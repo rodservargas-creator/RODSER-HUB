@@ -1,20 +1,42 @@
--- RODSER HUB - Detector de Cristal Verdadero vs. Falso (Solo marca el verdadero en verde)
+-- RODSER HUB - Detector de Cristal Verdadero vs. Falso (UI garantizada)
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
+local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 if not player then
-	player = Players.PlayerAdded:Wait()
+	local startWait = os.clock()
+	while not Players.LocalPlayer and (os.clock() - startWait) < 10 do
+		task.wait(0.05)
+	end
+	player = Players.LocalPlayer
 end
-local playerGui = player:WaitForChild("PlayerGui", 10)
-if not playerGui then return end
+if not player then return end
+
+local function getUiParent()
+	local pg = player:FindFirstChildOfClass("PlayerGui") or player:FindFirstChild("PlayerGui")
+	if not pg then
+		local ok, waited = pcall(function()
+			return player:WaitForChild("PlayerGui", 8)
+		end)
+		if ok and waited then pg = waited end
+	end
+	if pg then return pg end
+
+	local cgOk, cg = pcall(function()
+		return CoreGui
+	end)
+	return cgOk and cg or nil
+end
+
+local uiParent = getUiParent()
+if not uiParent then return end
 
 local CFG = {
 	PASSWORD = "RODSER-NUEVA-24H",
 	ControlUrl = "https://raw.githubusercontent.com/rodservargas-creator/RODSER-HUB/main/script/control.json",
 	SaveFile = "RodserHub_Session.json",
-	-- Íconos: al activar cambia a escalera/cristal; también acepta "rbxassetid://ID"
 	IconOffAssetId = "",
 	IconOnAssetId = "",
 	IconOffText = "🪜",
@@ -46,6 +68,17 @@ local function nowUnix()
 	return os.time()
 end
 
+local function safeJsonDecode(raw)
+	if type(raw) ~= "string" or raw == "" then return nil end
+	local ok, res = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if ok and type(res) == "table" then
+		return res
+	end
+	return nil
+end
+
 local function loadSession()
 	local def = {
 		unlocked = false,
@@ -61,10 +94,8 @@ local function loadSession()
 		return nil
 	end)
 	if ok and type(raw) == "string" and raw ~= "" then
-		local dOk, data = pcall(function()
-			return HttpService:JSONDecode(raw)
-		end)
-		if dOk and type(data) == "table" then
+		local data = safeJsonDecode(raw)
+		if data then
 			return {
 				unlocked = (data.unlocked == true),
 				startTime = tonumber(data.startTime),
@@ -94,8 +125,8 @@ local function syncRemoteControl()
 		return game:HttpGet(CFG.ControlUrl .. sep .. "t=" .. tostring(nowUnix()))
 	end)
 	if ok and type(raw) == "string" and raw ~= "" then
-		local dOk, data = pcall(function() return HttpService:JSONDecode(raw) end)
-		if dOk and type(data) == "table" then
+		local data = safeJsonDecode(raw)
+		if data then
 			if type(data.public_key) == "string" and data.public_key ~= "" then
 				CFG.PASSWORD = data.public_key
 			end
@@ -104,7 +135,6 @@ local function syncRemoteControl()
 		end
 	end
 end
-pcall(function() task.spawn(syncRemoteControl) end)
 
 local function isSessionValid(sess)
 	if not sess or sess.unlocked ~= true then return false end
@@ -135,17 +165,15 @@ end
 --------------------------------------------------------------------
 -- Detección: cristal verdadero vs cristal falso (solo marca el verdadero)
 --------------------------------------------------------------------
-local markedTrueGlass = {} -- [BasePart] = { hl = Highlight, origColor = Color3 }
+local markedTrueGlass = {}
 
 local function clearTrueMarks()
 	for part, info in pairs(markedTrueGlass) do
 		if info.hl and info.hl.Parent then
-			info.hl:Destroy()
+			pcall(function() info.hl:Destroy() end)
 		end
 		if part and part.Parent and info.origColor then
-			pcall(function()
-				part.Color = info.origColor
-			end)
+			pcall(function() part.Color = info.origColor end)
 		end
 	end
 	table.clear(markedTrueGlass)
@@ -176,12 +204,10 @@ local function unmarkTrueGlass(part)
 	local info = markedTrueGlass[part]
 	if not info then return end
 	if info.hl and info.hl.Parent then
-		info.hl:Destroy()
+		pcall(function() info.hl:Destroy() end)
 	end
 	if part and part.Parent and info.origColor then
-		pcall(function()
-			part.Color = info.origColor
-		end)
+		pcall(function() part.Color = info.origColor end)
 	end
 	markedTrueGlass[part] = nil
 end
@@ -227,7 +253,6 @@ local function isGlassCandidate(part)
 end
 
 local function classifyCrystal(part)
-	-- Atributos explícitos
 	for _, obj in ipairs({ part, part.Parent }) do
 		if obj then
 			for attrName, attrVal in pairs(obj:GetAttributes()) do
@@ -248,7 +273,6 @@ local function classifyCrystal(part)
 		end
 	end
 
-	-- Colisión física: si no tiene colisión o se rompe al tocar, es falso
 	if part.CanCollide == false then
 		return "fake"
 	end
@@ -297,7 +321,6 @@ local function scanTrueCrystals()
 		end
 	end
 
-	-- Compara cristales de la misma fila/par: el que tiene trampa/rotura es falso y el otro es verdadero
 	local visited = {}
 	for i = 1, #unknownCrystals do
 		local a = unknownCrystals[i]
@@ -348,29 +371,31 @@ end
 --------------------------------------------------------------------
 -- Interfaz (Arrastrable + Minimizable + Ícono al activar + Timer)
 --------------------------------------------------------------------
-local oldGui = playerGui:FindFirstChild("RodserTrueGlassGui")
-if oldGui then oldGui:Destroy() end
+local oldGui = uiParent:FindFirstChild("RodserTrueGlassGui")
+if oldGui then pcall(function() oldGui:Destroy() end) end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "RodserTrueGlassGui"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
-gui.DisplayOrder = 999998
+gui.DisplayOrder = 2147483647
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = playerGui
+gui.Parent = uiParent
 
 local function clampPos(frameObj, x, y)
 	local scr = gui.AbsoluteSize
+	local sw = (scr.X > 0) and scr.X or 800
+	local sh = (scr.Y > 0) and scr.Y or 600
 	local w = frameObj.AbsoluteSize.X > 0 and frameObj.AbsoluteSize.X or frameObj.Size.X.Offset
 	local h = frameObj.AbsoluteSize.Y > 0 and frameObj.AbsoluteSize.Y or frameObj.Size.Y.Offset
-	return math.clamp(x, 6, math.max(6, scr.X - w - 6)),
-	       math.clamp(y, 6, math.max(6, scr.Y - h - 6))
+	return math.clamp(x, 6, math.max(6, sw - w - 6)),
+	       math.clamp(y, 6, math.max(6, sh - h - 6))
 end
 
 local bubble = Instance.new("ImageButton")
 bubble.Name = "GlassStairBubble"
 bubble.Size = UDim2.fromOffset(54, 54)
-bubble.Position = UDim2.fromOffset(20, 80)
+bubble.Position = UDim2.fromOffset(24, 90)
 bubble.BackgroundColor3 = UI.CARD_BG
 bubble.ScaleType = Enum.ScaleType.Crop
 bubble.Text = ""
@@ -398,7 +423,7 @@ bubbleIconLbl.Parent = bubble
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"
 panel.Size = UDim2.fromOffset(252, 166)
-panel.Position = UDim2.fromOffset(20, 80)
+panel.Position = UDim2.fromOffset(24, 90)
 panel.BackgroundColor3 = UI.PANEL_BG
 panel.BorderSizePixel = 0
 panel.Active = true
@@ -630,12 +655,16 @@ local function activateSession(passUsed)
 	lockFrame.Visible = false
 	ctrlFrame.Visible = true
 	refreshDetectorUI()
-	scanTrueCrystals()
+	pcall(scanTrueCrystals)
 end
 
 if state.unlocked then
 	activateSession(session.passwordUsed)
+else
+	refreshDetectorUI()
 end
+
+pcall(function() task.spawn(syncRemoteControl) end)
 
 enterBtn.Activated:Connect(function()
 	pcall(syncRemoteControl)
@@ -663,7 +692,7 @@ detectorBtn.Activated:Connect(function()
 	state.detectorOn = not state.detectorOn
 	refreshDetectorUI()
 	if state.detectorOn then
-		scanTrueCrystals()
+		pcall(scanTrueCrystals)
 	else
 		clearTrueMarks()
 	end
@@ -672,7 +701,7 @@ end)
 rescanBtn.Activated:Connect(function()
 	if not state.unlocked or remoteLocked or remotePaused then return end
 	clearTrueMarks()
-	scanTrueCrystals()
+	pcall(scanTrueCrystals)
 end)
 
 task.spawn(function()
