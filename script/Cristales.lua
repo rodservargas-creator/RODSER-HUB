@@ -26,6 +26,7 @@ local UI = {
 	ON_COL   = Color3.fromRGB(0, 195, 115),
 	OFF_COL  = Color3.fromRGB(165, 52, 65),
 	TEXT     = Color3.fromRGB(245, 248, 255),
+	MUTED    = Color3.fromRGB(185, 196, 220),
 }
 
 local state = {
@@ -33,6 +34,7 @@ local state = {
 	minimized = false,
 	startClock = os.clock(),
 	lastCount = 0,
+	infoOpen = false,
 }
 
 local function fmtTime(sec)
@@ -131,11 +133,9 @@ local function isBridgePanelCandidate(part)
 	if isCharacterPart(part) then return false end
 	if part.Transparency >= 0.98 then return false end
 	local sz = part.Size
-	-- Descarta pisos gigantes del lobby o piezas muy pequeñas/delgadas de decoración
 	if sz.Y > 6 or sz.X < 2.5 or sz.Z < 2.5 or sz.X > 36 or sz.Z > 36 then
 		return false
 	end
-	-- Excluye baseplates gigantes
 	if sz.X > 28 and sz.Z > 28 then
 		return false
 	end
@@ -192,7 +192,6 @@ local function scanCrystals()
 		end
 	end
 
-	-- Compara paneles cercanos de la misma fila/altura
 	local checked = {}
 	for i = 1, #unknowns do
 		local a = unknowns[i]
@@ -243,33 +242,30 @@ local function scanCrystals()
 	state.lastCount = count
 end
 
-local function debugNearbyParts()
+local function getNearbySummary()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local origin = root and root.Position or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position) or Vector3.zero
-	local found = 0
+	local lines = {}
 	for _, desc in ipairs(workspace:GetDescendants()) do
 		if isBridgePanelCandidate(desc) then
 			local d = (desc.Position - origin).Magnitude
-			if d <= 80 then
-				print(string.format("[RodserDebug] %s | Parent=%s | Size=(%.1f,%.1f,%.1f) | Collide=%s | Dist=%.1f",
+			if d <= 65 then
+				table.insert(lines, string.format("• %s [en %s] (%.0fx%.0f)",
 					desc.Name,
 					desc.Parent and desc.Parent.Name or "nil",
-					desc.Size.X, desc.Size.Y, desc.Size.Z,
-					tostring(desc.CanCollide),
-					d
+					desc.Size.X, desc.Size.Z
 				))
-				found += 1
-				if found >= 12 then break end
+				if #lines >= 5 then break end
 			end
 		end
 	end
-	print("[RodserDebug] Candidatos cercanos encontrados:", found)
+	if #lines == 0 then
+		return "Sin piezas cercanas en 65 studs"
+	end
+	return table.concat(lines, "\n")
 end
 
---------------------------------------------------------------------
--- Interfaz (Misma base funcional + Minimizar)
---------------------------------------------------------------------
 local sg = Instance.new("ScreenGui")
 sg.Name = "RodserGlassDetectorUI"
 sg.ResetOnSpawn = false
@@ -302,7 +298,7 @@ Instance.new("UICorner", bubble).CornerRadius = UDim.new(1, 0)
 
 local panel = Instance.new("Frame")
 panel.Name = "MainBox"
-panel.Size = UDim2.fromOffset(244, 162)
+panel.Size = UDim2.fromOffset(252, 162)
 panel.Position = UDim2.fromOffset(30, 100)
 panel.BackgroundColor3 = UI.BG
 panel.BorderSizePixel = 0
@@ -378,9 +374,29 @@ infoBtn.BackgroundColor3 = UI.BAR
 infoBtn.TextColor3 = UI.ACCENT
 infoBtn.Font = Enum.Font.GothamBold
 infoBtn.TextSize = 10
-infoBtn.Text = "🔍 Ver piezas en consola"
+infoBtn.Text = "🔍 Ver piezas aquí"
 infoBtn.Parent = panel
 Instance.new("UICorner", infoBtn).CornerRadius = UDim.new(0, 8)
+
+local infoBox = Instance.new("TextLabel")
+infoBox.Name = "InfoBox"
+infoBox.Size = UDim2.new(1, 0, 0, 86)
+infoBox.Position = UDim2.new(0, 0, 1, 6)
+infoBox.BackgroundColor3 = UI.BG
+infoBox.TextColor3 = UI.MUTED
+infoBox.Font = Enum.Font.GothamMedium
+infoBox.TextSize = 9
+infoBox.TextWrapped = true
+infoBox.TextXAlignment = Enum.TextXAlignment.Left
+infoBox.TextYAlignment = Enum.TextYAlignment.Top
+infoBox.Visible = false
+infoBox.Text = ""
+infoBox.Parent = panel
+Instance.new("UICorner", infoBox).CornerRadius = UDim.new(0, 10)
+local ibStroke = Instance.new("UIStroke")
+ibStroke.Color = UI.ACCENT
+ibStroke.Thickness = 1
+ibStroke.Parent = infoBox
 
 local function setMini(yes)
 	state.minimized = yes
@@ -484,7 +500,13 @@ refreshBtn.Activated:Connect(function()
 end)
 
 infoBtn.Activated:Connect(function()
-	pcall(debugNearbyParts)
+	state.infoOpen = not state.infoOpen
+	if state.infoOpen then
+		infoBox.Text = getNearbySummary()
+		infoBox.Visible = true
+	else
+		infoBox.Visible = false
+	end
 end)
 
 pcall(scanCrystals)
@@ -497,8 +519,10 @@ task.spawn(function()
 			pcall(scanCrystals)
 			refreshButtons()
 		end
+		if state.infoOpen and infoBox.Visible then
+			infoBox.Text = getNearbySummary()
+		end
 		task.wait(CFG.SCAN_EVERY)
 	end
 	clearMarks()
 end)
-
