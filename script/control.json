@@ -5,7 +5,7 @@
   "force_update": false,
   "min_version": "1.0.0",
   "status_message": "Sistema operativo",
-  "public_key": "Japon",
+  "public_key": "Japones",
   "active_script": "Cristales.lua",
   "script_raw_url": "https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Cristales.lua",
   "loader_command": "loadstring(game:HttpGet(\"https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Cristales.lua\"))()",
@@ -20,5 +20,5 @@
     "cliente_1797309612269",
     "4"
   ],
-  "updated_at_ms": 1797341727391
+  "updated_at_ms": 1797341740545
 }
