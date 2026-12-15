@@ -1,4 +1,4 @@
--- RODSER HUB - Autoapuntado + Antena + Sesión Guardada + Temporizador + Username Roblox
+-- RODSER HUB - Autoapuntado + Antena + Sesión Guardada + Temporizador + Username Roblox + Minimizar/Mover
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -14,9 +14,10 @@ if not playerGui then return end
 local CFG = {
 	PASSWORD = "RODSER-NUEVA-24H",
 	ControlUrl = "https://raw.githubusercontent.com/rodservargas-creator/RODSER-HUB/main/script/control.json",
-	ClientLogUrl = "", -- Opcional: pon aquí tu endpoint/webhook si quieres recibir accesos en vivo
+	ClientLogUrl = "",
 	SaveFile = "RodserHub_Session.json",
 	ClientLogFile = "RodserHub_Clients.json",
+	IconFallbackText = "🔪",
 	AIM_MAX_DISTANCE_ALL = 350,
 	AIM_MAX_DISTANCE_DUELS = 380,
 	ANTENNA_MAX_DISTANCE = 260,
@@ -188,6 +189,7 @@ local state = {
 	antennaOn = true,
 	lineColorIdx = 1,
 	boxColorIdx = 1,
+	minimized = false,
 }
 
 local function currentLineColorEntry()
@@ -207,7 +209,7 @@ local function formatElapsed(sec)
 end
 
 --------------------------------------------------------------------
--- Interfaz (Contraseña 1 vez + Temporizador arriba + Controles)
+-- Interfaz (Arrastrable + Minimizable + Contraseña 1 vez + Timer)
 --------------------------------------------------------------------
 local oldGui = playerGui:FindFirstChild("RodserAimAntennaGui")
 if oldGui then oldGui:Destroy() end
@@ -220,9 +222,36 @@ gui.DisplayOrder = 999998
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
+local function clampPos(frameObj, x, y)
+	local scr = gui.AbsoluteSize
+	local w = frameObj.AbsoluteSize.X > 0 and frameObj.AbsoluteSize.X or frameObj.Size.X.Offset
+	local h = frameObj.AbsoluteSize.Y > 0 and frameObj.AbsoluteSize.Y or frameObj.Size.Y.Offset
+	return math.clamp(x, 6, math.max(6, scr.X - w - 6)),
+	       math.clamp(y, 6, math.max(6, scr.Y - h - 6))
+end
+
+local bubble = Instance.new("TextButton")
+bubble.Name = "KnifeBubble"
+bubble.Size = UDim2.fromOffset(52, 52)
+bubble.Position = UDim2.fromOffset(20, 80)
+bubble.BackgroundColor3 = UI.CARD_BG
+bubble.Text = CFG.IconFallbackText
+bubble.Font = Enum.Font.GothamBold
+bubble.TextSize = 22
+bubble.TextColor3 = UI.TEXT_MAIN
+bubble.Active = true
+bubble.Visible = false
+bubble.ZIndex = 30
+bubble.Parent = gui
+Instance.new("UICorner", bubble).CornerRadius = UDim.new(1, 0)
+local bStroke = Instance.new("UIStroke")
+bStroke.Color = UI.ACCENT
+bStroke.Thickness = 2
+bStroke.Parent = bubble
+
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"
-panel.Size = UDim2.fromOffset(248, 198)
+panel.Size = UDim2.fromOffset(252, 214)
 panel.Position = UDim2.fromOffset(20, 80)
 panel.BackgroundColor3 = UI.PANEL_BG
 panel.BorderSizePixel = 0
@@ -231,10 +260,48 @@ panel.Visible = true
 panel.ZIndex = 20
 panel.Parent = gui
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+local pStroke = Instance.new("UIStroke")
+pStroke.Color = UI.ACCENT
+pStroke.Thickness = 1.5
+pStroke.Parent = panel
+
+local dragBar = Instance.new("Frame")
+dragBar.Name = "DragBar"
+dragBar.Size = UDim2.new(1, 0, 0, 28)
+dragBar.Position = UDim2.fromOffset(0, 0)
+dragBar.BackgroundColor3 = UI.CARD_BG
+dragBar.BorderSizePixel = 0
+dragBar.Active = true
+dragBar.ZIndex = 21
+dragBar.Parent = panel
+Instance.new("UICorner", dragBar).CornerRadius = UDim.new(0, 12)
+
+local gripPill = Instance.new("Frame")
+gripPill.Size = UDim2.fromOffset(38, 4)
+gripPill.Position = UDim2.new(0.5, -19, 0.5, -2)
+gripPill.BackgroundColor3 = UI.TEXT_MUTED
+gripPill.BorderSizePixel = 0
+gripPill.ZIndex = 22
+gripPill.Parent = dragBar
+Instance.new("UICorner", gripPill).CornerRadius = UDim.new(1, 0)
+
+local minBtn = Instance.new("TextButton")
+minBtn.Name = "MinBtn"
+minBtn.Size = UDim2.fromOffset(26, 20)
+minBtn.AnchorPoint = Vector2.new(1, 0.5)
+minBtn.Position = UDim2.new(1, -6, 0.5, 0)
+minBtn.BackgroundColor3 = UI.BTN_BG
+minBtn.Text = "–"
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 15
+minBtn.TextColor3 = UI.TEXT_MAIN
+minBtn.ZIndex = 23
+minBtn.Parent = dragBar
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
 local timerLabel = Instance.new("TextLabel")
 timerLabel.Size = UDim2.new(1, -16, 0, 18)
-timerLabel.Position = UDim2.fromOffset(8, 6)
+timerLabel.Position = UDim2.fromOffset(8, 30)
 timerLabel.BackgroundTransparency = 1
 timerLabel.Font = Enum.Font.GothamBold
 timerLabel.TextSize = 11
@@ -245,8 +312,8 @@ timerLabel.ZIndex = 21
 timerLabel.Parent = panel
 
 local lockFrame = Instance.new("Frame")
-lockFrame.Size = UDim2.new(1, -16, 1, -30)
-lockFrame.Position = UDim2.fromOffset(8, 26)
+lockFrame.Size = UDim2.new(1, -16, 1, -52)
+lockFrame.Position = UDim2.fromOffset(8, 50)
 lockFrame.BackgroundTransparency = 1
 lockFrame.ZIndex = 21
 lockFrame.Parent = panel
@@ -279,15 +346,15 @@ enterBtn.Parent = lockFrame
 Instance.new("UICorner", enterBtn).CornerRadius = UDim.new(0, 8)
 
 local ctrlFrame = Instance.new("Frame")
-ctrlFrame.Size = UDim2.new(1, -16, 1, -30)
-ctrlFrame.Position = UDim2.fromOffset(8, 26)
+ctrlFrame.Size = UDim2.new(1, -16, 1, -52)
+ctrlFrame.Position = UDim2.fromOffset(8, 50)
 ctrlFrame.BackgroundTransparency = 1
 ctrlFrame.Visible = false
 ctrlFrame.ZIndex = 21
 ctrlFrame.Parent = panel
 
 local aimBtn = Instance.new("TextButton")
-aimBtn.Size = UDim2.new(1, 0, 0, 34)
+aimBtn.Size = UDim2.new(1, 0, 0, 36)
 aimBtn.Position = UDim2.fromOffset(0, 2)
 aimBtn.BackgroundColor3 = UI.OFF_COLOR
 aimBtn.Text = "AUTOAPUNTADO: OFF"
@@ -299,8 +366,8 @@ aimBtn.Parent = ctrlFrame
 Instance.new("UICorner", aimBtn).CornerRadius = UDim.new(0, 8)
 
 local partBtn = Instance.new("TextButton")
-partBtn.Size = UDim2.new(0.48, 0, 0, 32)
-partBtn.Position = UDim2.fromOffset(0, 42)
+partBtn.Size = UDim2.new(0.48, 0, 0, 34)
+partBtn.Position = UDim2.fromOffset(0, 44)
 partBtn.BackgroundColor3 = UI.BTN_BG
 partBtn.Text = "Zona: Cuerpo"
 partBtn.Font = Enum.Font.GothamBold
@@ -311,8 +378,8 @@ partBtn.Parent = ctrlFrame
 Instance.new("UICorner", partBtn).CornerRadius = UDim.new(0, 8)
 
 local antBtn = Instance.new("TextButton")
-antBtn.Size = UDim2.new(0.48, 0, 0, 32)
-antBtn.Position = UDim2.new(0.52, 0, 0, 42)
+antBtn.Size = UDim2.new(0.48, 0, 0, 34)
+antBtn.Position = UDim2.new(0.52, 0, 0, 44)
 antBtn.BackgroundColor3 = UI.ON_COLOR
 antBtn.Text = "Antena: ON"
 antBtn.Font = Enum.Font.GothamBold
@@ -323,8 +390,8 @@ antBtn.Parent = ctrlFrame
 Instance.new("UICorner", antBtn).CornerRadius = UDim.new(0, 8)
 
 local modeBtn = Instance.new("TextButton")
-modeBtn.Size = UDim2.new(1, 0, 0, 30)
-modeBtn.Position = UDim2.fromOffset(0, 80)
+modeBtn.Size = UDim2.new(1, 0, 0, 32)
+modeBtn.Position = UDim2.fromOffset(0, 84)
 modeBtn.BackgroundColor3 = UI.DUELS_C
 modeBtn.Text = "Modo: Duels"
 modeBtn.Font = Enum.Font.GothamBold
@@ -334,9 +401,88 @@ modeBtn.ZIndex = 22
 modeBtn.Parent = ctrlFrame
 Instance.new("UICorner", modeBtn).CornerRadius = UDim.new(0, 8)
 
+local function setMinimized(min)
+	state.minimized = min
+	if min then
+		local bx, by = clampPos(bubble, panel.AbsolutePosition.X, panel.AbsolutePosition.Y)
+		bubble.Position = UDim2.fromOffset(bx, by)
+		panel.Visible = false
+		bubble.Visible = true
+	else
+		local px, py = clampPos(panel, bubble.AbsolutePosition.X, bubble.AbsolutePosition.Y)
+		panel.Position = UDim2.fromOffset(px, py)
+		bubble.Visible = false
+		panel.Visible = true
+	end
+end
+
+do
+	local draggingPanel, draggingBubble = false, false
+	local movedBubble = false
+	local dInput = nil
+	local dStart = Vector3.new(0, 0, 0)
+	local sPos = UDim2.new()
+
+	dragBar.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			local pt = Vector2.new(inp.Position.X, inp.Position.Y)
+			local mPos = minBtn.AbsolutePosition
+			local mSize = minBtn.AbsoluteSize
+			if pt.X >= mPos.X and pt.X <= mPos.X + mSize.X and pt.Y >= mPos.Y and pt.Y <= mPos.Y + mSize.Y then
+				return
+			end
+			draggingPanel, draggingBubble = true, false
+			dStart, sPos, dInput = inp.Position, panel.Position, inp
+			inp.Changed:Connect(function()
+				if inp.UserInputState == Enum.UserInputState.End then
+					draggingPanel = false
+				end
+			end)
+		end
+	end)
+
+	bubble.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			draggingBubble, draggingPanel, movedBubble = true, false, false
+			dStart, sPos, dInput = inp.Position, bubble.Position, inp
+			inp.Changed:Connect(function()
+				if inp.UserInputState == Enum.UserInputState.End then
+					draggingBubble = false
+					if not movedBubble then
+						setMinimized(false)
+					end
+				end
+			end)
+		end
+	end)
+
+	UIS.InputChanged:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+			if (draggingPanel or draggingBubble) and (inp == dInput or dInput == nil) then
+				local delta = inp.Position - dStart
+				if draggingBubble and delta.Magnitude > 6 then
+					movedBubble = true
+				end
+				if draggingPanel then
+					local nx, ny = clampPos(panel, sPos.X.Offset + delta.X, sPos.Y.Offset + delta.Y)
+					panel.Position = UDim2.fromOffset(nx, ny)
+				elseif draggingBubble then
+					local nx, ny = clampPos(bubble, sPos.X.Offset + delta.X, sPos.Y.Offset + delta.Y)
+					bubble.Position = UDim2.fromOffset(nx, ny)
+				end
+			end
+		end
+	end)
+end
+
+minBtn.Activated:Connect(function()
+	setMinimized(true)
+end)
+
 local function refreshCtrlUI()
 	aimBtn.Text = state.aimOn and "AUTOAPUNTADO: ON" or "AUTOAPUNTADO: OFF"
 	aimBtn.BackgroundColor3 = state.aimOn and UI.ON_COLOR or UI.OFF_COLOR
+	bStroke.Color = state.aimOn and UI.ON_COLOR or UI.ACCENT
 	partBtn.Text = "Zona: " .. state.aimPart
 	antBtn.Text = state.antennaOn and "Antena: ON" or "Antena: OFF"
 	antBtn.BackgroundColor3 = state.antennaOn and UI.ON_COLOR or UI.BTN_BG
