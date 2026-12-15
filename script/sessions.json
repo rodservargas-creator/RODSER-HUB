@@ -17,6 +17,14 @@
       "expires_at_ms": 1797396012272,
       "last_heartbeat_ms": 1797309612272,
       "expired": false
+    },
+    "4": {
+      "session_id": "4",
+      "public_key": "Japon",
+      "activated_at_ms": 1797309646990,
+      "expires_at_ms": 1797396046990,
+      "last_heartbeat_ms": 1797309646990,
+      "expired": false
     }
   }
 }
