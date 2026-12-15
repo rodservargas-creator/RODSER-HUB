@@ -1,400 +1,128 @@
--- RODSER HUB - Autoapuntado + Icono flotante movible y minimizable
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local HttpService = game:GetService("HttpService")
 
-local localPlayer = Players.LocalPlayer
-if not localPlayer then
-	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
-	localPlayer = Players.LocalPlayer
-end
+local lp = Players.LocalPlayer or Players.PlayerAdded:Wait()
 
-local Config = {
+local Cfg = {
 	Password = "DeGoBooM",
 	ControlUrl = "https://raw.githubusercontent.com/rodservargas-creator/RODSER-HUB/main/script/control.json",
-	AimSmoothness = 0.22,
-	MaxDistance = 600,
-	BodyOffsetY = -0.35, -- Mitad del pecho y un poco más abajo
-	-- ID de imagen en Roblox del cuchillo / pistolita vs cuchillo, ej. "rbxassetid://1234567890"
-	KnifeIconAssetId = "",
-	IconFallbackText = "🔪",
-	StartMinimized = false
+	Smooth = 0.25,
+	MaxDist = 1200,
+	BodyOffsetY = -0.35,
+	Icon = "🔪"
 }
 
-local remoteLocked = false
-local remotePaused = false
-local remoteStatusMessage = "Script bloqueado desde el panel."
+local locked, paused, aimOn, unlocked, menuOpen = false, false, false, false, true
+local aimMode = "Head"
 
-local function syncRemoteControl()
-	if not Config.ControlUrl or Config.ControlUrl == "" then return end
+local function syncCtrl()
+	if Cfg.ControlUrl == "" then return end
 	local ok, raw = pcall(function()
-		local sep = string.find(Config.ControlUrl, "?") and "&" or "?"
-		return game:HttpGet(Config.ControlUrl .. sep .. "t=" .. tostring(os.time()))
+		local sep = string.find(Cfg.ControlUrl, "?") and "&" or "?"
+		return game:HttpGet(Cfg.ControlUrl .. sep .. "t=" .. tostring(os.time()))
 	end)
 	if ok and type(raw) == "string" and raw ~= "" then
-		local decodedOk, data = pcall(function()
-			return HttpService:JSONDecode(raw)
-		end)
-		if decodedOk and type(data) == "table" then
-			if type(data.public_key) == "string" and data.public_key ~= "" then
-				Config.Password = data.public_key
-			end
-			remoteLocked = (data.locked == true)
-			remotePaused = (data.paused == true)
-			if type(data.status_message) == "string" and data.status_message ~= "" then
-				remoteStatusMessage = data.status_message
-			end
+		local dOk, data = pcall(function() return HttpService:JSONDecode(raw) end)
+		if dOk and type(data) == "table" then
+			if type(data.public_key) == "string" and data.public_key ~= "" then Cfg.Password = data.public_key end
+			locked = (data.locked == true)
+			paused = (data.paused == true)
 		end
 	end
 end
+pcall(function() task.spawn(syncCtrl) end)
 
-task.spawn(syncRemoteControl)
-
-local aimEnabled = false
-local unlocked = false
-local menuOpen = not Config.StartMinimized
-local aimMode = "Head" -- "Head" o "Body"
-
-local function getSafeGuiParent()
+local function getParentGui()
 	if type(gethui) == "function" then
-		local ok, hui = pcall(gethui)
-		if ok and hui then return hui end
+		local ok, h = pcall(gethui)
+		if ok and h then return h end
 	end
-	local okCore, coreGui = pcall(function()
-		return game:GetService("CoreGui")
-	end)
-	if okCore and coreGui then
-		local testProbe = Instance.new("Folder")
-		local canParent = pcall(function()
-			testProbe.Parent = coreGui
-			testProbe:Destroy()
-		end)
-		if canParent then
-			return coreGui
-		end
+	local okC, cg = pcall(function() return game:GetService("CoreGui") end)
+	if okC and cg then
+		local f = Instance.new("Folder")
+		if pcall(function() f.Parent = cg; f:Destroy() end) then return cg end
 	end
-	return localPlayer:WaitForChild("PlayerGui")
+	return lp:WaitForChild("PlayerGui", 10)
 end
 
-local parentGui = getSafeGuiParent()
-pcall(function()
-	local old = parentGui:FindFirstChild("RodserAimGui")
-	if old then old:Destroy() end
-end)
+local parentGui = getParentGui()
+if not parentGui then return end
+pcall(function() local old = parentGui:FindFirstChild("RodserAimGui"); if old then old:Destroy() end end)
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "RodserAimGui"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = parentGui
+local sg = Instance.new("ScreenGui")
+sg.Name = "RodserAimGui"
+sg.ResetOnSpawn = false
+sg.IgnoreGuiInset = true
+sg.Parent = parentGui
 
--- Overlay para visuales (cuadro que sigue y antenita)
-local espFolder = Instance.new("Folder")
-espFolder.Name = "RodserAimVisuals"
-espFolder.Parent = screenGui
-
-local boxFrame = Instance.new("Frame")
-boxFrame.Name = "TargetBox"
-boxFrame.BackgroundTransparency = 1
-boxFrame.BorderSizePixel = 0
-boxFrame.Visible = false
-boxFrame.Parent = espFolder
-
+local box = Instance.new("Frame")
+box.BackgroundTransparency = 1
+box.Visible = false
+box.Parent = sg
 local boxStroke = Instance.new("UIStroke")
 boxStroke.Color = Color3.fromRGB(94, 161, 255)
 boxStroke.Thickness = 2
-boxStroke.Parent = boxFrame
+boxStroke.Parent = box
 
-local tracerLine = Instance.new("Frame")
-tracerLine.Name = "Antenita"
-tracerLine.BackgroundColor3 = Color3.fromRGB(94, 161, 255)
-tracerLine.BorderSizePixel = 0
-tracerLine.AnchorPoint = Vector2.new(0.5, 0.5)
-tracerLine.Visible = false
-tracerLine.Parent = espFolder
+local line = Instance.new("Frame")
+line.BackgroundColor3 = Color3.fromRGB(94, 161, 255)
+line.BorderSizePixel = 0
+line.AnchorPoint = Vector2.new(0.5, 0.5)
+line.Visible = false
+line.Parent = sg
 
--- Icono flotante arrastrable para acomodar y minimizar/abrir el menú
-local menuBubbleBtn = Instance.new("ImageButton")
-menuBubbleBtn.Name = "MenuKnifeBubble"
-menuBubbleBtn.Size = UDim2.new(0, 52, 0, 52)
-menuBubbleBtn.Position = UDim2.new(0.08, 0, 0.45, 0)
-menuBubbleBtn.BackgroundColor3 = Color3.fromRGB(22, 30, 44)
-menuBubbleBtn.BorderSizePixel = 0
-menuBubbleBtn.Active = true
-menuBubbleBtn.Parent = screenGui
+local bubble = Instance.new("TextButton")
+bubble.Size = UDim2.new(0, 50, 0, 50)
+bubble.Position = UDim2.new(0.08, 0, 0.45, 0)
+bubble.BackgroundColor3 = Color3.fromRGB(22, 30, 44)
+bubble.Text = Cfg.Icon
+bubble.TextColor3 = Color3.fromRGB(255, 255, 255)
+bubble.TextSize = 22
+bubble.Font = Enum.Font.GothamBold
+bubble.Active = true
+bubble.Parent = sg
+Instance.new("UICorner", bubble).CornerRadius = UDim.new(1, 0)
+local bStroke = Instance.new("UIStroke")
+bStroke.Color = Color3.fromRGB(94, 161, 255)
+bStroke.Thickness = 2
+bStroke.Parent = bubble
 
-local bubbleCorner = Instance.new("UICorner")
-bubbleCorner.CornerRadius = UDim.new(1, 0)
-bubbleCorner.Parent = menuBubbleBtn
-
-local bubbleStroke = Instance.new("UIStroke")
-bubbleStroke.Color = Color3.fromRGB(94, 161, 255)
-bubbleStroke.Thickness = 2
-bubbleStroke.Parent = menuBubbleBtn
-
-if Config.KnifeIconAssetId ~= "" then
-	menuBubbleBtn.Image = Config.KnifeIconAssetId
-	menuBubbleBtn.ScaleType = Enum.ScaleType.Fit
-else
-	local iconLabel = Instance.new("TextLabel")
-	iconLabel.Size = UDim2.new(1, 0, 1, 0)
-	iconLabel.BackgroundTransparency = 1
-	iconLabel.Text = Config.IconFallbackText
-	iconLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	iconLabel.TextSize = 22
-	iconLabel.Font = Enum.Font.GothamBold
-	iconLabel.Parent = menuBubbleBtn
-end
-
--- Menú flotante con barrita tipo iPhone
 local panel = Instance.new("Frame")
-panel.Name = "MainPanel"
 panel.Size = UDim2.new(0, 220, 0, 146)
 panel.Position = UDim2.new(0.5, -110, 0.2, 0)
 panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
 panel.BorderSizePixel = 0
 panel.Active = true
 panel.Visible = menuOpen
-panel.Parent = screenGui
+panel.Parent = sg
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
 
-local panelCorner = Instance.new("UICorner")
-panelCorner.CornerRadius = UDim.new(0, 14)
-panelCorner.Parent = panel
+local grab = Instance.new("Frame")
+grab.Size = UDim2.new(1, 0, 0, 26)
+grab.BackgroundTransparency = 1
+grab.Parent = panel
 
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Color = Color3.fromRGB(55, 70, 95)
-panelStroke.Thickness = 1.5
-panelStroke.Parent = panel
+local bar = Instance.new("Frame")
+bar.Size = UDim2.new(0, 44, 0, 5)
+bar.Position = UDim2.new(0.5, -22, 0.5, -2)
+bar.BackgroundColor3 = Color3.fromRGB(160, 175, 195)
+bar.BorderSizePixel = 0
+bar.Parent = grab
+Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
--- Barrita tipo iPhone arriba para arrastrar el panel
-local grabArea = Instance.new("Frame")
-grabArea.Name = "IphoneBarArea"
-grabArea.Size = UDim2.new(1, 0, 0, 26)
-grabArea.BackgroundTransparency = 1
-grabArea.Parent = panel
-
-local iphoneBar = Instance.new("Frame")
-iphoneBar.Name = "IphoneBar"
-iphoneBar.Size = UDim2.new(0, 44, 0, 5)
-iphoneBar.Position = UDim2.new(0.5, -22, 0.5, -2)
-iphoneBar.BackgroundColor3 = Color3.fromRGB(160, 175, 195)
-iphoneBar.BorderSizePixel = 0
-iphoneBar.Parent = grabArea
-
-local barCorner = Instance.new("UICorner")
-barCorner.CornerRadius = UDim.new(1, 0)
-barCorner.Parent = iphoneBar
-
-do
-	local dragging = false
-	local dragInput = nil
-	local dragStart = Vector3.new(0, 0, 0)
-	local startPos = UDim2.new()
-
-	local function updateDrag(input)
-		local delta = input.Position - dragStart
-		panel.Position = UDim2.new(
-			startPos.X.Scale,
-			startPos.X.Offset + delta.X,
-			startPos.Y.Scale,
-			startPos.Y.Offset + delta.Y
-		)
-	end
-
-	grabArea.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = panel.Position
-			dragInput = input
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
+local function makeDraggable(handle, target, allowClickToggle)
+	local dragging, moved, dInput = false, false, nil
+	local dStart, sPos = Vector3.new(0, 0, 0), UDim2.new()
+	handle.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging, moved, dStart, sPos, dInput = true, false, inp.Position, target.Position, inp
+			inp.Changed:Connect(function()
+				if inp.UserInputState == Enum.UserInputState.End then
 					dragging = false
-				end
-			end)
-		end
-	end)
-
-	grabArea.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == dragInput then
-			updateDrag(input)
-		end
-	end)
-end
-
--- Vista de contraseña
-local lockContainer = Instance.new("Frame")
-lockContainer.Name = "LockContainer"
-lockContainer.Size = UDim2.new(1, -24, 1, -34)
-lockContainer.Position = UDim2.new(0, 12, 0, 28)
-lockContainer.BackgroundTransparency = 1
-lockContainer.Parent = panel
-
-local passBox = Instance.new("TextBox")
-passBox.Size = UDim2.new(1, 0, 0, 34)
-passBox.Position = UDim2.new(0, 0, 0, 4)
-passBox.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-passBox.TextColor3 = Color3.fromRGB(245, 248, 255)
-passBox.PlaceholderText = "Contraseña..."
-passBox.PlaceholderColor3 = Color3.fromRGB(130, 145, 165)
-passBox.Text = ""
-passBox.ClearTextOnFocus = false
-passBox.TextSize = 14
-passBox.Font = Enum.Font.GothamMedium
-passBox.Parent = lockContainer
-
-local passCorner = Instance.new("UICorner")
-passCorner.CornerRadius = UDim.new(0, 8)
-passCorner.Parent = passBox
-
-local unlockBtn = Instance.new("TextButton")
-unlockBtn.Size = UDim2.new(1, 0, 0, 32)
-unlockBtn.Position = UDim2.new(0, 0, 0, 46)
-unlockBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-unlockBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-unlockBtn.Text = "Entrar"
-unlockBtn.TextSize = 13
-unlockBtn.Font = Enum.Font.GothamBold
-unlockBtn.Parent = lockContainer
-
-local unlockCorner = Instance.new("UICorner")
-unlockCorner.CornerRadius = UDim.new(0, 8)
-unlockCorner.Parent = unlockBtn
-
--- Controles desbloqueados: botón de activar + selector Cabeza / Cuerpo
-local controlsContainer = Instance.new("Frame")
-controlsContainer.Name = "ControlsContainer"
-controlsContainer.Size = UDim2.new(1, -24, 1, -34)
-controlsContainer.Position = UDim2.new(0, 12, 0, 28)
-controlsContainer.BackgroundTransparency = 1
-controlsContainer.Visible = false
-controlsContainer.Parent = panel
-
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Name = "AimToggleButton"
-toggleBtn.Size = UDim2.new(1, 0, 0, 42)
-toggleBtn.Position = UDim2.new(0, 0, 0, 0)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 58)
-toggleBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
-toggleBtn.Text = "AUTOAPUNTADO: OFF"
-toggleBtn.TextSize = 13
-toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.Parent = controlsContainer
-
-local toggleCorner = Instance.new("UICorner")
-toggleCorner.CornerRadius = UDim.new(0, 10)
-toggleCorner.Parent = toggleBtn
-
-local headBtn = Instance.new("TextButton")
-headBtn.Name = "HeadModeButton"
-headBtn.Size = UDim2.new(0.48, 0, 0, 34)
-headBtn.Position = UDim2.new(0, 0, 0, 50)
-headBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-headBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-headBtn.Text = "Cabeza"
-headBtn.TextSize = 13
-headBtn.Font = Enum.Font.GothamBold
-headBtn.Parent = controlsContainer
-
-local headCorner = Instance.new("UICorner")
-headCorner.CornerRadius = UDim.new(0, 8)
-headCorner.Parent = headBtn
-
-local bodyBtn = Instance.new("TextButton")
-bodyBtn.Name = "BodyModeButton"
-bodyBtn.Size = UDim2.new(0.48, 0, 0, 34)
-bodyBtn.Position = UDim2.new(0.52, 0, 0, 50)
-bodyBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-bodyBtn.TextColor3 = Color3.fromRGB(210, 220, 235)
-bodyBtn.Text = "Cuerpo"
-bodyBtn.TextSize = 13
-bodyBtn.Font = Enum.Font.GothamBold
-bodyBtn.Parent = controlsContainer
-
-local bodyCorner = Instance.new("UICorner")
-bodyCorner.CornerRadius = UDim.new(0, 8)
-bodyCorner.Parent = bodyBtn
-
-local function refreshModeButtons()
-	if aimMode == "Head" then
-		headBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-		headBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		bodyBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-		bodyBtn.TextColor3 = Color3.fromRGB(210, 220, 235)
-	else
-		bodyBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-		bodyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		headBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-		headBtn.TextColor3 = Color3.fromRGB(210, 220, 235)
-	end
-end
-
-local function setAimState(state)
-	if not unlocked then return end
-	if remoteLocked or remotePaused then
-		aimEnabled = false
-		toggleBtn.Text = remoteLocked and "BLOQUEADO" or "PAUSADO"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(160, 45, 45)
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-		return
-	end
-	aimEnabled = state
-	if aimEnabled then
-		toggleBtn.Text = "AUTOAPUNTADO: ON"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(34, 150, 90)
-		bubbleStroke.Color = Color3.fromRGB(52, 211, 153)
-	else
-		toggleBtn.Text = "AUTOAPUNTADO: OFF"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 58)
-		bubbleStroke.Color = Color3.fromRGB(94, 161, 255)
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-	end
-end
-
--- Arrastrar icono flotante y minimizar/abrir el menú al tocar sin arrastrar
-do
-	local dragging = false
-	local movedEnough = false
-	local dragInput = nil
-	local dragStart = Vector3.new(0, 0, 0)
-	local startPos = UDim2.new()
-
-	local function updateDrag(input)
-		local delta = input.Position - dragStart
-		if delta.Magnitude > 6 then
-			movedEnough = true
-		end
-		menuBubbleBtn.Position = UDim2.new(
-			startPos.X.Scale,
-			startPos.X.Offset + delta.X,
-			startPos.Y.Scale,
-			startPos.Y.Offset + delta.Y
-		)
-	end
-
-	menuBubbleBtn.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			movedEnough = false
-			dragStart = input.Position
-			startPos = menuBubbleBtn.Position
-			dragInput = input
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-					if not movedEnough then
+					if allowClickToggle and not moved then
 						menuOpen = not menuOpen
 						panel.Visible = menuOpen
 					end
@@ -402,110 +130,170 @@ do
 			end)
 		end
 	end)
-
-	menuBubbleBtn.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
+	handle.InputChanged:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+			dInput = inp
 		end
 	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == dragInput then
-			updateDrag(input)
+	UserInputService.InputChanged:Connect(function(inp)
+		if dragging and inp == dInput then
+			local delta = inp.Position - dStart
+			if delta.Magnitude > 6 then moved = true end
+			target.Position = UDim2.new(sPos.X.Scale, sPos.X.Offset + delta.X, sPos.Y.Scale, sPos.Y.Offset + delta.Y)
 		end
 	end)
 end
 
-headBtn.MouseButton1Click:Connect(function()
-	aimMode = "Head"
-	refreshModeButtons()
-end)
+makeDraggable(grab, panel, false)
+makeDraggable(bubble, bubble, true)
 
-bodyBtn.MouseButton1Click:Connect(function()
-	aimMode = "Body"
-	refreshModeButtons()
-end)
+local lockF = Instance.new("Frame")
+lockF.Size = UDim2.new(1, -24, 1, -34)
+lockF.Position = UDim2.new(0, 12, 0, 28)
+lockF.BackgroundTransparency = 1
+lockF.Parent = panel
 
-unlockBtn.MouseButton1Click:Connect(function()
-	unlockBtn.Text = "Verificando..."
-	syncRemoteControl()
-	unlockBtn.Text = "Entrar"
+local passBox = Instance.new("TextBox")
+passBox.Size = UDim2.new(1, 0, 0, 34)
+passBox.Position = UDim2.new(0, 0, 0, 4)
+passBox.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
+passBox.TextColor3 = Color3.fromRGB(245, 248, 255)
+passBox.PlaceholderText = "Contraseña..."
+passBox.Text = ""
+passBox.ClearTextOnFocus = false
+passBox.TextSize = 14
+passBox.Font = Enum.Font.GothamMedium
+passBox.Parent = lockF
+Instance.new("UICorner", passBox).CornerRadius = UDim.new(0, 8)
 
-	if remoteLocked then
+local enterBtn = Instance.new("TextButton")
+enterBtn.Size = UDim2.new(1, 0, 0, 32)
+enterBtn.Position = UDim2.new(0, 0, 0, 46)
+enterBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
+enterBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+enterBtn.Text = "Entrar"
+enterBtn.TextSize = 13
+enterBtn.Font = Enum.Font.GothamBold
+enterBtn.Parent = lockF
+Instance.new("UICorner", enterBtn).CornerRadius = UDim.new(0, 8)
+
+local ctrlF = Instance.new("Frame")
+ctrlF.Size = UDim2.new(1, -24, 1, -34)
+ctrlF.Position = UDim2.new(0, 12, 0, 28)
+ctrlF.BackgroundTransparency = 1
+ctrlF.Visible = false
+ctrlF.Parent = panel
+
+local aimBtn = Instance.new("TextButton")
+aimBtn.Size = UDim2.new(1, 0, 0, 42)
+aimBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 58)
+aimBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
+aimBtn.Text = "AUTOAPUNTADO: OFF"
+aimBtn.TextSize = 13
+aimBtn.Font = Enum.Font.GothamBold
+aimBtn.Parent = ctrlF
+Instance.new("UICorner", aimBtn).CornerRadius = UDim.new(0, 10)
+
+local headBtn = Instance.new("TextButton")
+headBtn.Size = UDim2.new(0.48, 0, 0, 34)
+headBtn.Position = UDim2.new(0, 0, 0, 50)
+headBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
+headBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+headBtn.Text = "Cabeza"
+headBtn.TextSize = 13
+headBtn.Font = Enum.Font.GothamBold
+headBtn.Parent = ctrlF
+Instance.new("UICorner", headBtn).CornerRadius = UDim.new(0, 8)
+
+local bodyBtn = Instance.new("TextButton")
+bodyBtn.Size = UDim2.new(0.48, 0, 0, 34)
+bodyBtn.Position = UDim2.new(0.52, 0, 0, 50)
+bodyBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
+bodyBtn.TextColor3 = Color3.fromRGB(210, 220, 235)
+bodyBtn.Text = "Cuerpo"
+bodyBtn.TextSize = 13
+bodyBtn.Font = Enum.Font.GothamBold
+bodyBtn.Parent = ctrlF
+Instance.new("UICorner", bodyBtn).CornerRadius = UDim.new(0, 8)
+
+local function paintModes()
+	local isH = (aimMode == "Head")
+	headBtn.BackgroundColor3 = isH and Color3.fromRGB(45, 110, 220) or Color3.fromRGB(28, 36, 50)
+	bodyBtn.BackgroundColor3 = (not isH) and Color3.fromRGB(45, 110, 220) or Color3.fromRGB(28, 36, 50)
+end
+
+local function setAim(v)
+	if not unlocked then return end
+	if locked or paused then
+		aimOn = false
+		aimBtn.Text = locked and "BLOQUEADO" or "PAUSADO"
+		aimBtn.BackgroundColor3 = Color3.fromRGB(160, 45, 45)
+		box.Visible, line.Visible = false, false
+		return
+	end
+	aimOn = v
+	aimBtn.Text = aimOn and "AUTOAPUNTADO: ON" or "AUTOAPUNTADO: OFF"
+	aimBtn.BackgroundColor3 = aimOn and Color3.fromRGB(34, 150, 90) or Color3.fromRGB(36, 44, 58)
+	bStroke.Color = aimOn and Color3.fromRGB(52, 211, 153) or Color3.fromRGB(94, 161, 255)
+	if not aimOn then box.Visible, line.Visible = false, false end
+end
+
+headBtn.MouseButton1Click:Connect(function() aimMode = "Head"; paintModes() end)
+bodyBtn.MouseButton1Click:Connect(function() aimMode = "Body"; paintModes() end)
+aimBtn.MouseButton1Click:Connect(function() setAim(not aimOn) end)
+
+enterBtn.MouseButton1Click:Connect(function()
+	pcall(syncCtrl)
+	if locked then
 		passBox.Text = ""
 		passBox.PlaceholderText = "Script apagado"
 		return
 	end
-
-	if passBox.Text == Config.Password then
+	if passBox.Text == Cfg.Password then
 		unlocked = true
-		lockContainer.Visible = false
-		controlsContainer.Visible = true
-		refreshModeButtons()
+		lockF.Visible = false
+		ctrlF.Visible = true
+		paintModes()
 	else
 		passBox.Text = ""
 		passBox.PlaceholderText = "Clave incorrecta"
 	end
 end)
 
-toggleBtn.MouseButton1Click:Connect(function()
-	setAimState(not aimEnabled)
-end)
-
-task.spawn(function()
-	while screenGui and screenGui.Parent do
-		task.wait(12)
-		syncRemoteControl()
-		if unlocked and (remoteLocked or remotePaused) then
-			setAimState(false)
-		end
-	end
-end)
-
-local function getAimPosition(character)
-	if not character then return nil, nil end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	local head = character:FindFirstChild("Head")
-	local upperTorso = character:FindFirstChild("UpperTorso")
-
+local function getTargetPos(char)
+	if not char then return nil end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	local head = char:FindFirstChild("Head")
+	local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
 	if aimMode == "Head" then
-		local pos = head and head.Position or (root and (root.Position + Vector3.new(0, 1.5, 0)))
-		return pos, root or head
-	else
-		local basePos = upperTorso and (upperTorso.Position + Vector3.new(0, Config.BodyOffsetY * 0.6, 0))
-			or (root and (root.Position + Vector3.new(0, Config.BodyOffsetY, 0)))
-		return basePos, root or upperTorso or head
+		return head and head.Position or (root and (root.Position + Vector3.new(0, 1.5, 0)))
 	end
+	return torso and (torso.Position + Vector3.new(0, Cfg.BodyOffsetY * 0.6, 0))
+		or (root and (root.Position + Vector3.new(0, Cfg.BodyOffsetY, 0)))
 end
 
-local function getClosestTarget()
-	local camera = Workspace.CurrentCamera
-	if not camera then return nil, nil end
-	local myChar = localPlayer.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	if not myRoot then return nil, nil end
+local function closestAimPos()
+	local cam = Workspace.CurrentCamera
+	local myRoot = lp.Character and (lp.Character:FindFirstChild("HumanoidRootPart") or lp.Character:FindFirstChild("Head"))
+	if not cam then return nil end
 
-	local bestPos = nil
-	local bestAnchor = nil
-	local bestScreenDist = Config.MaxDistance
-	local centerScreen = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	local bestPos, bestScore = nil, math.huge
+	local center = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
 
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= localPlayer and plr.Character then
+		if plr ~= lp and plr.Character then
 			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local root = plr.Character:FindFirstChild("HumanoidRootPart")
+			local root = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Head")
 			if hum and hum.Health > 0 and root then
-				local worldDist = (root.Position - myRoot.Position).Magnitude
-				if worldDist <= Config.MaxDistance then
-					local aimPos, anchorPart = getAimPosition(plr.Character)
-					if aimPos and anchorPart then
-						local screenPos, onScreen = camera:WorldToViewportPoint(aimPos)
-						if onScreen and screenPos.Z > 0 then
-							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - centerScreen).Magnitude
-							if screenDist < bestScreenDist then
-								bestScreenDist = screenDist
-								bestPos = aimPos
-								bestAnchor = anchorPart
+				local worldDist = myRoot and (root.Position - myRoot.Position).Magnitude or 0
+				if worldDist <= Cfg.MaxDist then
+					local p = getTargetPos(plr.Character)
+					if p then
+						local sp, onScr = cam:WorldToViewportPoint(p)
+						if onScr and sp.Z > 0 then
+							local screenDist = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+							if screenDist < bestScore then
+								bestScore, bestPos = screenDist, p
 							end
 						end
 					end
@@ -513,65 +301,40 @@ local function getClosestTarget()
 			end
 		end
 	end
-
-	return bestPos, bestAnchor
-end
-
-local function updateVisuals(aimPos, anchorPart)
-	local camera = Workspace.CurrentCamera
-	if not camera or not aimPos or not anchorPart then
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-		return
-	end
-
-	local pos, onScreen = camera:WorldToViewportPoint(aimPos)
-	if not onScreen or pos.Z <= 0 then
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-		return
-	end
-
-	local scale = 1000 / math.max(pos.Z, 1)
-	local boxW = math.clamp(scale * 0.7, 24, 140)
-	local boxH = math.clamp(scale * 1.1, 36, 200)
-
-	boxFrame.Size = UDim2.new(0, boxW, 0, boxH)
-	boxFrame.Position = UDim2.new(0, pos.X - (boxW / 2), 0, pos.Y - (boxH / 2))
-	boxFrame.Visible = true
-
-	local startPt = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y)
-	local endPt = Vector2.new(pos.X, pos.Y)
-	local diff = endPt - startPt
-	local length = diff.Magnitude
-	local angle = math.deg(math.atan2(diff.Y, diff.X))
-
-	tracerLine.Size = UDim2.new(0, length, 0, 2)
-	tracerLine.Position = UDim2.new(0, (startPt.X + endPt.X) / 2, 0, (startPt.Y + endPt.Y) / 2)
-	tracerLine.Rotation = angle
-	tracerLine.Visible = true
+	return bestPos
 end
 
 RunService.RenderStepped:Connect(function()
-	if not unlocked or not aimEnabled or remoteLocked or remotePaused then
-		boxFrame.Visible = false
-		tracerLine.Visible = false
+	local cam = Workspace.CurrentCamera
+	if not unlocked or not aimOn or locked or paused or not cam then
+		box.Visible, line.Visible = false, false
+		return
+	end
+	local p = closestAimPos()
+	if not p then
+		box.Visible, line.Visible = false, false
+		return
+	end
+	local sp, onScr = cam:WorldToViewportPoint(p)
+	if not onScr or sp.Z <= 0 then
+		box.Visible, line.Visible = false, false
 		return
 	end
 
-	local camera = Workspace.CurrentCamera
-	if not camera then return end
+	local scale = 1000 / math.max(sp.Z, 1)
+	local bw = math.clamp(scale * 0.7, 24, 140)
+	local bh = math.clamp(scale * 1.1, 36, 200)
+	box.Size = UDim2.new(0, bw, 0, bh)
+	box.Position = UDim2.new(0, sp.X - bw / 2, 0, sp.Y - bh / 2)
+	box.Visible = true
 
-	local aimPos, anchorPart = getClosestTarget()
-	updateVisuals(aimPos, anchorPart)
+	local sPt = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y)
+	local ePt = Vector2.new(sp.X, sp.Y)
+	local diff = ePt - sPt
+	line.Size = UDim2.new(0, diff.Magnitude, 0, 2)
+	line.Position = UDim2.new(0, (sPt.X + ePt.X) / 2, 0, (sPt.Y + ePt.Y) / 2)
+	line.Rotation = math.deg(math.atan2(diff.Y, diff.X))
+	line.Visible = true
 
-	if aimPos then
-		local camPos = camera.CFrame.Position
-		local desiredCFrame = CFrame.lookAt(camPos, aimPos)
-		camera.CFrame = camera.CFrame:Lerp(desiredCFrame, Config.AimSmoothness)
-	end
+	cam.CFrame = cam.CFrame:Lerp(CFrame.lookAt(cam.CFrame.Position, p), Cfg.Smooth)
 end)
-```[span_0](start_span)[span_0](end_span)[span_1](start_span)[span_1](end_span)
-
-http://googleusercontent.com/lmdx_content/dViTvmaBJzTEtqRtmkPFAhlRiJnBYjFlUXYAQhDogFYyrUJLTKWDgcAmOcejbgkwwmaZnLlDhHHHqUOqZFbTQUinMLziTOXcNkRxdyoSYJTQNYdsyHYTfbqxMMsGvjPXSjfaXwnGzkIfIRppzlRVxAQntfgVhYwLsMECZUuSmsgPMlxUyPIsIKgLEPqRbQzwpSyePcCiCbScQmUuYKpJvmKOMiXQxHRkupcrpEJIftNHfmHQenWOugNBfaqzgaFxLJCpWrYrBwmGfPLozAjbAOyQwUkFQFhIPTicZIxzVrcCCBPzCkaBtZUDUtDzYngvljAaEubIIKWDyfmykfnTmOhPAmUamMJaXbtrMqRLwfjnGueaIhmsBmjWWlRYRNMxYfPCzTwLhcixgIEfKzhksuUKcJlrUJAXMLUXRyuBxNiLfYlAWaDUSREqGRlahTRQmpXRXrhyNGtWrxHQOICIKTdNqKBbodXtIbeKBGPJTKpNReQPTgbdXyLlwcwvkIvP146668
-
