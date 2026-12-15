@@ -3,9 +3,17 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local HttpService = game:GetService("HttpService")
+
+local localPlayer = Players.LocalPlayer
+if not localPlayer then
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	localPlayer = Players.LocalPlayer
+end
 
 local Config = {
 	Password = "DeGoBooM",
+	ControlUrl = "https://raw.githubusercontent.com/rodservargas-creator/RODSER-HUB/main/script/control.json",
 	AimSmoothness = 0.22,
 	MaxDistance = 600,
 	BodyOffsetY = -0.35, -- Mitad del pecho y un poco más abajo
@@ -15,22 +23,71 @@ local Config = {
 	StartMinimized = false
 }
 
-local localPlayer = Players.LocalPlayer
-local camera = Workspace.CurrentCamera
+local remoteLocked = false
+local remotePaused = false
+local remoteStatusMessage = "Script bloqueado desde el panel."
+
+local function syncRemoteControl()
+	if not Config.ControlUrl or Config.ControlUrl == "" then return end
+	local ok, raw = pcall(function()
+		local sep = string.find(Config.ControlUrl, "?") and "&" or "?"
+		return game:HttpGet(Config.ControlUrl .. sep .. "t=" .. tostring(os.time()))
+	end)
+	if ok and type(raw) == "string" and raw ~= "" then
+		local decodedOk, data = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		if decodedOk and type(data) == "table" then
+			if type(data.public_key) == "string" and data.public_key ~= "" then
+				Config.Password = data.public_key
+			end
+			remoteLocked = (data.locked == true)
+			remotePaused = (data.paused == true)
+			if type(data.status_message) == "string" and data.status_message ~= "" then
+				remoteStatusMessage = data.status_message
+			end
+		end
+	end
+end
+
+task.spawn(syncRemoteControl)
+
 local aimEnabled = false
 local unlocked = false
 local menuOpen = not Config.StartMinimized
 local aimMode = "Head" -- "Head" o "Body"
 
-local parentGui = gethui and gethui() or game:GetService("CoreGui")
-if pcall(function() return parentGui:FindFirstChild("RodserAimGui") end) then
+local function getSafeGuiParent()
+	if type(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and hui then return hui end
+	end
+	local okCore, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if okCore and coreGui then
+		local testProbe = Instance.new("Folder")
+		local canParent = pcall(function()
+			testProbe.Parent = coreGui
+			testProbe:Destroy()
+		end)
+		if canParent then
+			return coreGui
+		end
+	end
+	return localPlayer:WaitForChild("PlayerGui")
+end
+
+local parentGui = getSafeGuiParent()
+pcall(function()
 	local old = parentGui:FindFirstChild("RodserAimGui")
 	if old then old:Destroy() end
-end
+end)
 
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "RodserAimGui"
 screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = parentGui
 
@@ -86,6 +143,7 @@ else
 	iconLabel.Size = UDim2.new(1, 0, 1, 0)
 	iconLabel.BackgroundTransparency = 1
 	iconLabel.Text = Config.IconFallbackText
+	iconLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 	iconLabel.TextSize = 22
 	iconLabel.Font = Enum.Font.GothamBold
 	iconLabel.Parent = menuBubbleBtn
@@ -133,7 +191,7 @@ barCorner.Parent = iphoneBar
 do
 	local dragging = false
 	local dragInput = nil
-	local dragStart = Vector2.zero
+	local dragStart = Vector3.new(0, 0, 0)
 	local startPos = UDim2.new()
 
 	local function updateDrag(input)
@@ -151,6 +209,7 @@ do
 			dragging = true
 			dragStart = input.Position
 			startPos = panel.Position
+			dragInput = input
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
@@ -281,6 +340,14 @@ end
 
 local function setAimState(state)
 	if not unlocked then return end
+	if remoteLocked or remotePaused then
+		aimEnabled = false
+		toggleBtn.Text = remoteLocked and "BLOQUEADO" or "PAUSADO"
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(160, 45, 45)
+		boxFrame.Visible = false
+		tracerLine.Visible = false
+		return
+	end
 	aimEnabled = state
 	if aimEnabled then
 		toggleBtn.Text = "AUTOAPUNTADO: ON"
@@ -300,7 +367,7 @@ do
 	local dragging = false
 	local movedEnough = false
 	local dragInput = nil
-	local dragStart = Vector2.zero
+	local dragStart = Vector3.new(0, 0, 0)
 	local startPos = UDim2.new()
 
 	local function updateDrag(input)
@@ -360,6 +427,16 @@ bodyBtn.MouseButton1Click:Connect(function()
 end)
 
 unlockBtn.MouseButton1Click:Connect(function()
+	unlockBtn.Text = "Verificando..."
+	syncRemoteControl()
+	unlockBtn.Text = "Entrar"
+
+	if remoteLocked then
+		passBox.Text = ""
+		passBox.PlaceholderText = "Script apagado"
+		return
+	end
+
 	if passBox.Text == Config.Password then
 		unlocked = true
 		lockContainer.Visible = false
@@ -373,6 +450,16 @@ end)
 
 toggleBtn.MouseButton1Click:Connect(function()
 	setAimState(not aimEnabled)
+end)
+
+task.spawn(function()
+	while screenGui and screenGui.Parent do
+		task.wait(12)
+		syncRemoteControl()
+		if unlocked and (remoteLocked or remotePaused) then
+			setAimState(false)
+		end
+	end
 end)
 
 local function getAimPosition(character)
@@ -392,6 +479,8 @@ local function getAimPosition(character)
 end
 
 local function getClosestTarget()
+	local camera = Workspace.CurrentCamera
+	if not camera then return nil, nil end
 	local myChar = localPlayer.Character
 	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 	if not myRoot then return nil, nil end
@@ -429,7 +518,8 @@ local function getClosestTarget()
 end
 
 local function updateVisuals(aimPos, anchorPart)
-	if not aimPos or not anchorPart then
+	local camera = Workspace.CurrentCamera
+	if not camera or not aimPos or not anchorPart then
 		boxFrame.Visible = false
 		tracerLine.Visible = false
 		return
@@ -463,11 +553,14 @@ local function updateVisuals(aimPos, anchorPart)
 end
 
 RunService.RenderStepped:Connect(function()
-	if not unlocked or not aimEnabled then
+	if not unlocked or not aimEnabled or remoteLocked or remotePaused then
 		boxFrame.Visible = false
 		tracerLine.Visible = false
 		return
 	end
+
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
 
 	local aimPos, anchorPart = getClosestTarget()
 	updateVisuals(aimPos, anchorPart)
@@ -478,3 +571,7 @@ RunService.RenderStepped:Connect(function()
 		camera.CFrame = camera.CFrame:Lerp(desiredCFrame, Config.AimSmoothness)
 	end
 end)
+```[span_0](start_span)[span_0](end_span)[span_1](start_span)[span_1](end_span)
+
+http://googleusercontent.com/lmdx_content/dViTvmaBJzTEtqRtmkPFAhlRiJnBYjFlUXYAQhDogFYyrUJLTKWDgcAmOcejbgkwwmaZnLlDhHHHqUOqZFbTQUinMLziTOXcNkRxdyoSYJTQNYdsyHYTfbqxMMsGvjPXSjfaXwnGzkIfIRppzlRVxAQntfgVhYwLsMECZUuSmsgPMlxUyPIsIKgLEPqRbQzwpSyePcCiCbScQmUuYKpJvmKOMiXQxHRkupcrpEJIftNHfmHQenWOugNBfaqzgaFxLJCpWrYrBwmGfPLozAjbAOyQwUkFQFhIPTicZIxzVrcCCBPzCkaBtZUDUtDzYngvljAaEubIIKWDyfmykfnTmOhPAmUamMJaXbtrMqRLwfjnGueaIhmsBmjWWlRYRNMxYfPCzTwLhcixgIEfKzhksuUKcJlrUJAXMLUXRyuBxNiLfYlAWaDUSREqGRlahTRQmpXRXrhyNGtWrxHQOICIKTdNqKBbodXtIbeKBGPJTKpNReQPTgbdXyLlwcwvkIvP146668
+
