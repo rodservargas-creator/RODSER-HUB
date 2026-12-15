@@ -16,7 +16,8 @@
   "admin_key_excluded_from_counts": true,
   "silent_telemetry": true,
   "revoked_sessions": [
-    "cliente_demo_01"
+    "cliente_demo_01",
+    "cliente_1797309612269"
   ],
-  "updated_at_ms": 1797309538097
+  "updated_at_ms": 1797309707079
 }
