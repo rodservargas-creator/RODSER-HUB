@@ -1062,3 +1062,4 @@ RunService:BindToRenderStep(CFG.BIND_RENDER, Enum.RenderPriority.Last.Value, upd
 
 pcall(function() RunService:UnbindFromHeartbeat(CFG.BIND_HEARTBEAT) end)
 RunService:BindToHeartbeat(CFG.BIND_HEARTBEAT, updateHeartbeatLoop)
+
