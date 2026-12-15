@@ -1,37 +1,17 @@
--- RODSER HUB - Detector de Cristal Verdadero vs. Falso (UI garantizada)
+-- RODSER HUB - Detector de Cristal Verdadero en Verde (Base UI Funcional)
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
-local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
-if not player then
-	local startWait = os.clock()
-	while not Players.LocalPlayer and (os.clock() - startWait) < 10 do
-		task.wait(0.05)
-	end
-	player = Players.LocalPlayer
-end
 if not player then return end
 
-local function getUiParent()
-	local pg = player:FindFirstChildOfClass("PlayerGui") or player:FindFirstChild("PlayerGui")
-	if not pg then
-		local ok, waited = pcall(function()
-			return player:WaitForChild("PlayerGui", 8)
-		end)
-		if ok and waited then pg = waited end
-	end
-	if pg then return pg end
+local parentGui = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 8)
+if not parentGui then return end
 
-	local cgOk, cg = pcall(function()
-		return CoreGui
-	end)
-	return cgOk and cg or nil
+if parentGui:FindFirstChild("RodserGlassGui") then
+	parentGui.RodserGlassGui:Destroy()
 end
-
-local uiParent = getUiParent()
-if not uiParent then return end
 
 local CFG = {
 	PASSWORD = "RODSER-NUEVA-24H",
@@ -163,7 +143,7 @@ local function isRobloxAssetId(val)
 end
 
 --------------------------------------------------------------------
--- Detección: cristal verdadero vs cristal falso (solo marca el verdadero)
+-- Detección: cristal verdadero vs falso (solo marca el verdadero)
 --------------------------------------------------------------------
 local markedTrueGlass = {}
 
@@ -369,18 +349,14 @@ local function scanTrueCrystals()
 end
 
 --------------------------------------------------------------------
--- Interfaz (Arrastrable + Minimizable + Ícono al activar + Timer)
+-- Interfaz (Misma base funcional + Minimizar + Ícono al activar)
 --------------------------------------------------------------------
-local oldGui = uiParent:FindFirstChild("RodserTrueGlassGui")
-if oldGui then pcall(function() oldGui:Destroy() end) end
-
 local gui = Instance.new("ScreenGui")
-gui.Name = "RodserTrueGlassGui"
+gui.Name = "RodserGlassGui"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
-gui.DisplayOrder = 2147483647
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = uiParent
+gui.DisplayOrder = 999999
+gui.Parent = parentGui
 
 local function clampPos(frameObj, x, y)
 	local scr = gui.AbsoluteSize
@@ -393,15 +369,14 @@ local function clampPos(frameObj, x, y)
 end
 
 local bubble = Instance.new("ImageButton")
-bubble.Name = "GlassStairBubble"
+bubble.Name = "GlassBubble"
 bubble.Size = UDim2.fromOffset(54, 54)
-bubble.Position = UDim2.fromOffset(24, 90)
+bubble.Position = UDim2.fromOffset(30, 100)
 bubble.BackgroundColor3 = UI.CARD_BG
 bubble.ScaleType = Enum.ScaleType.Crop
 bubble.Text = ""
 bubble.Active = true
 bubble.Visible = false
-bubble.ZIndex = 30
 bubble.Parent = gui
 Instance.new("UICorner", bubble).CornerRadius = UDim.new(1, 0)
 
@@ -417,18 +392,16 @@ bubbleIconLbl.Text = CFG.IconOffText
 bubbleIconLbl.Font = Enum.Font.GothamBold
 bubbleIconLbl.TextSize = 22
 bubbleIconLbl.TextColor3 = UI.TEXT_MAIN
-bubbleIconLbl.ZIndex = 31
 bubbleIconLbl.Parent = bubble
 
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"
-panel.Size = UDim2.fromOffset(252, 166)
-panel.Position = UDim2.fromOffset(24, 90)
+panel.Size = UDim2.fromOffset(250, 164)
+panel.Position = UDim2.fromOffset(30, 100)
 panel.BackgroundColor3 = UI.PANEL_BG
 panel.BorderSizePixel = 0
 panel.Active = true
 panel.Visible = true
-panel.ZIndex = 20
 panel.Parent = gui
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
 local pStroke = Instance.new("UIStroke")
@@ -442,7 +415,6 @@ dragBar.Size = UDim2.new(1, 0, 0, 28)
 dragBar.BackgroundColor3 = UI.CARD_BG
 dragBar.BorderSizePixel = 0
 dragBar.Active = true
-dragBar.ZIndex = 21
 dragBar.Parent = panel
 Instance.new("UICorner", dragBar).CornerRadius = UDim.new(0, 12)
 
@@ -451,7 +423,6 @@ gripPill.Size = UDim2.fromOffset(38, 4)
 gripPill.Position = UDim2.new(0.5, -19, 0.5, -2)
 gripPill.BackgroundColor3 = UI.TEXT_MUTED
 gripPill.BorderSizePixel = 0
-gripPill.ZIndex = 22
 gripPill.Parent = dragBar
 Instance.new("UICorner", gripPill).CornerRadius = UDim.new(1, 0)
 
@@ -464,7 +435,6 @@ minBtn.Text = "–"
 minBtn.Font = Enum.Font.GothamBold
 minBtn.TextSize = 15
 minBtn.TextColor3 = UI.TEXT_MAIN
-minBtn.ZIndex = 23
 minBtn.Parent = dragBar
 Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
@@ -477,14 +447,12 @@ timerLabel.TextSize = 11
 timerLabel.TextColor3 = UI.ACCENT
 timerLabel.TextXAlignment = Enum.TextXAlignment.Center
 timerLabel.Text = "Tiempo: 00:00:00 · @" .. tostring(player.Name)
-timerLabel.ZIndex = 21
 timerLabel.Parent = panel
 
 local lockFrame = Instance.new("Frame")
 lockFrame.Size = UDim2.new(1, -16, 1, -52)
 lockFrame.Position = UDim2.fromOffset(8, 50)
 lockFrame.BackgroundTransparency = 1
-lockFrame.ZIndex = 21
 lockFrame.Parent = panel
 
 local passBox = Instance.new("TextBox")
@@ -498,7 +466,6 @@ passBox.Text = ""
 passBox.Font = Enum.Font.GothamBold
 passBox.TextSize = 13
 passBox.TextColor3 = UI.TEXT_MAIN
-passBox.ZIndex = 22
 passBox.Parent = lockFrame
 Instance.new("UICorner", passBox).CornerRadius = UDim.new(0, 8)
 
@@ -510,7 +477,6 @@ enterBtn.Text = "Entrar"
 enterBtn.Font = Enum.Font.GothamBold
 enterBtn.TextSize = 13
 enterBtn.TextColor3 = UI.PANEL_BG
-enterBtn.ZIndex = 22
 enterBtn.Parent = lockFrame
 Instance.new("UICorner", enterBtn).CornerRadius = UDim.new(0, 8)
 
@@ -519,7 +485,6 @@ ctrlFrame.Size = UDim2.new(1, -16, 1, -52)
 ctrlFrame.Position = UDim2.fromOffset(8, 50)
 ctrlFrame.BackgroundTransparency = 1
 ctrlFrame.Visible = false
-ctrlFrame.ZIndex = 21
 ctrlFrame.Parent = panel
 
 local detectorBtn = Instance.new("TextButton")
@@ -530,7 +495,6 @@ detectorBtn.Text = "🪟 CRISTAL VERDADERO: ON"
 detectorBtn.Font = Enum.Font.GothamBold
 detectorBtn.TextSize = 12
 detectorBtn.TextColor3 = UI.TEXT_MAIN
-detectorBtn.ZIndex = 22
 detectorBtn.Parent = ctrlFrame
 Instance.new("UICorner", detectorBtn).CornerRadius = UDim.new(0, 8)
 
@@ -542,7 +506,6 @@ rescanBtn.Text = "🔄 Actualizar cristales"
 rescanBtn.Font = Enum.Font.GothamBold
 rescanBtn.TextSize = 11
 rescanBtn.TextColor3 = UI.TEXT_MAIN
-rescanBtn.ZIndex = 22
 rescanBtn.Parent = ctrlFrame
 Instance.new("UICorner", rescanBtn).CornerRadius = UDim.new(0, 8)
 
@@ -564,9 +527,7 @@ end
 do
 	local draggingPanel, draggingBubble = false, false
 	local movedBubble = false
-	local dInput = nil
-	local dStart = Vector3.new(0, 0, 0)
-	local sPos = UDim2.new()
+	local dragStart, startPos
 
 	dragBar.InputBegan:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
@@ -577,44 +538,42 @@ do
 				return
 			end
 			draggingPanel, draggingBubble = true, false
-			dStart, sPos, dInput = inp.Position, panel.Position, inp
-			inp.Changed:Connect(function()
-				if inp.UserInputState == Enum.UserInputState.End then
-					draggingPanel = false
-				end
-			end)
+			dragStart = inp.Position
+			startPos = panel.Position
 		end
 	end)
 
 	bubble.InputBegan:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
 			draggingBubble, draggingPanel, movedBubble = true, false, false
-			dStart, sPos, dInput = inp.Position, bubble.Position, inp
-			inp.Changed:Connect(function()
-				if inp.UserInputState == Enum.UserInputState.End then
-					draggingBubble = false
-					if not movedBubble then
-						setMinimized(false)
-					end
-				end
-			end)
+			dragStart = inp.Position
+			startPos = bubble.Position
+		end
+	end)
+
+	UIS.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			if draggingBubble and not movedBubble then
+				setMinimized(false)
+			end
+			draggingPanel = false
+			draggingBubble = false
 		end
 	end)
 
 	UIS.InputChanged:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-			if (draggingPanel or draggingBubble) and (inp == dInput or dInput == nil) then
-				local delta = inp.Position - dStart
-				if draggingBubble and delta.Magnitude > 6 then
+			if draggingPanel then
+				local d = inp.Position - dragStart
+				local nx, ny = clampPos(panel, startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
+				panel.Position = UDim2.fromOffset(nx, ny)
+			elseif draggingBubble then
+				local d = inp.Position - dragStart
+				if d.Magnitude > 6 then
 					movedBubble = true
 				end
-				if draggingPanel then
-					local nx, ny = clampPos(panel, sPos.X.Offset + delta.X, sPos.Y.Offset + delta.Y)
-					panel.Position = UDim2.fromOffset(nx, ny)
-				elseif draggingBubble then
-					local nx, ny = clampPos(bubble, sPos.X.Offset + delta.X, sPos.Y.Offset + delta.Y)
-					bubble.Position = UDim2.fromOffset(nx, ny)
-				end
+				local nx, ny = clampPos(bubble, startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
+				bubble.Position = UDim2.fromOffset(nx, ny)
 			end
 		end
 	end)
@@ -663,8 +622,6 @@ if state.unlocked then
 else
 	refreshDetectorUI()
 end
-
-pcall(function() task.spawn(syncRemoteControl) end)
 
 enterBtn.Activated:Connect(function()
 	pcall(syncRemoteControl)
