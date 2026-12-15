@@ -39,7 +39,6 @@ private const val KEY_BRANCH = "github_branch"
 private const val KEY_FOLDER = "script_folder"
 private const val KEY_TOKEN = "github_token"
 
-// Claves de control de acceso, contraseñas, versiones y monitoreo
 private const val KEY_PUBLIC_PASS = "public_password"
 private const val KEY_ADMIN_PASS = "admin_password"
 private const val KEY_DURATION_HOURS = "duration_hours"
@@ -69,9 +68,7 @@ data class AjustesConfig(
     val revokedIds: String = "",
     val rotateInvalidatesOld: Boolean = false,
     val controlFileName: String = "control.json",
-    // Ventana ligera para detectar si el menú/script sigue abierto (sin exigir milisegundos exactos)
     val onlineWindowSec: Int = 90,
-    // Intervalo espaciado para evitar saturar GitHub o chocar por escritura simultánea
     val heartbeatIntervalSec: Int = 60
 )
 
@@ -210,7 +207,6 @@ fun AjustesScreen(
     var folder by remember { mutableStateOf(baseConfig.scriptFolder) }
     var token by remember { mutableStateOf(baseConfig.githubToken) }
 
-    // Contraseñas, ciclo individual, bloqueo, versión y mensajes
     var publicPassword by remember { mutableStateOf(baseConfig.publicPassword) }
     var adminPassword by remember { mutableStateOf(baseConfig.adminPassword) }
     var durationHoursText by remember { mutableStateOf(baseConfig.durationHours.toString()) }
@@ -224,18 +220,14 @@ fun AjustesScreen(
     var onlineWindowSecText by remember { mutableStateOf(baseConfig.onlineWindowSec.toString()) }
     var heartbeatIntervalSecText by remember { mutableStateOf(baseConfig.heartbeatIntervalSec.toString()) }
 
-    // Simulador / validador de acceso (pública 24h individual vs privada admin invisible)
     var clavePruebaAcceso by remember { mutableStateOf("") }
     var idSesionPrueba by remember { mutableStateOf("cliente_prueba_1") }
     var resultadoValidacion by remember { mutableStateOf("") }
 
-    // Script Lua en script/global
     var nombreScript by remember { mutableStateOf("Duels.lua") }
     var mensajeCommit by remember { mutableStateOf("Subir/actualizar script en script/global") }
     var codigoScript by remember {
-        mutableStateOf("-- Script Lua para RODSER HUB
-print("Cargado desde script/global")
-")
+        mutableStateOf("-- Script Lua para RODSER HUB\nprint(\"Cargado desde script/global\")\n")
     }
 
     var estadoTexto by remember { mutableStateOf("") }
@@ -243,7 +235,7 @@ print("Cargado desde script/global")
     var resultadoPrueba by remember { mutableStateOf("") }
     var probando by remember { mutableStateOf(false) }
     var cargando by remember { mutableStateOf(false) }
-    var filtroMonitoreo by remember { mutableStateOf("TODOS") } // TODOS, ACTIVOS, VENCIDOS, SIMULTANEOS
+    var filtroMonitoreo by remember { mutableStateOf("TODOS") }
     var resumenMonitoreo by remember {
         mutableStateOf(
             ResumenMonitoreo(
@@ -342,7 +334,7 @@ print("Cargado desde script/global")
                 guardarAjustesEnDisco(context, nuevaConfig)
                 onGuardarConfig(nuevaConfig)
                 focusManager.clearFocus()
-                mensajeGuardado = "✔ Ajustes guardados en el dispositivo"
+                mensajeGuardado = "Ajustes guardados en el dispositivo"
                 Toast.makeText(context, "Ajustes guardados", Toast.LENGTH_SHORT).show()
             },
             modifier = Modifier.fillMaxWidth()
@@ -363,7 +355,7 @@ print("Cargado desde script/global")
             onClick = {
                 focusManager.clearFocus()
                 probando = true
-                resultadoPrueba = "Probando conexión..."
+                resultadoPrueba = "Probando conexion..."
                 val cfg = construirConfigActual()
                 scope.launch {
                     resultadoPrueba = probarConexionGitHub(cfg.githubOwner, cfg.githubRepo, cfg.githubBranch, cfg.githubToken)
@@ -372,7 +364,7 @@ print("Cargado desde script/global")
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (probando) "Probando..." else "Probar conexión")
+            Text(if (probando) "Probando..." else "Probar conexion")
         }
 
         if (resultadoPrueba.isNotEmpty()) {
@@ -381,7 +373,6 @@ print("Cargado desde script/global")
 
         HorizontalDivider()
 
-        // SECCIÓN 1: DOS CONTRASEÑAS, CICLO INDEPENDIENTE Y CONTROL REMOTO
         Text(
             "Contraseñas y Control Remoto (GitHub)",
             style = MaterialTheme.typography.titleMedium,
@@ -392,7 +383,7 @@ print("Cargado desde script/global")
             value = publicPassword,
             onValueChange = { publicPassword = it },
             leadingIcon = { Icon(Icons.Rounded.VpnKey, contentDescription = null) },
-            label = { Text("Contraseña pública (ciclo individual por cliente)") },
+            label = { Text("Contraseña publica (ciclo individual por cliente)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -404,13 +395,13 @@ print("Cargado desde script/global")
                 val cfg = construirConfigActual().copy(publicPassword = nuevaClave)
                 guardarAjustesEnDisco(context, cfg)
                 onGuardarConfig(cfg)
-                mensajeGuardado = "✔ Contraseña pública rotada a $nuevaClave"
+                mensajeGuardado = "Contraseña publica rotada a $nuevaClave"
             },
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Rounded.LockReset, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Rotar contraseña pública rápidamente")
+            Text("Rotar contraseña publica rapidamente")
         }
 
         Row(
@@ -453,7 +444,7 @@ print("Cargado desde script/global")
             OutlinedTextField(
                 value = minVersion,
                 onValueChange = { minVersion = it.trim() },
-                label = { Text("Versión mínima") },
+                label = { Text("Version minima") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -525,7 +516,7 @@ print("Cargado desde script/global")
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                "Forzar actualización desde script/global",
+                "Forzar actualizacion desde script/global",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -572,9 +563,8 @@ print("Cargado desde script/global")
 
         HorizontalDivider()
 
-        // SECCIÓN 2: VALIDACIÓN DE CLAVE PÚBLICA (24H INDEPENDIENTE) VS PRIVADA ADMIN (INVISIBLE)
         Text(
-            "Validación de Acceso (24h Individual vs Admin)",
+            "Validacion de Acceso (24h Individual vs Admin)",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
@@ -582,7 +572,7 @@ print("Cargado desde script/global")
         OutlinedTextField(
             value = idSesionPrueba,
             onValueChange = { idSesionPrueba = it.trim() },
-            label = { Text("ID de cliente / sesión (para prueba o monitoreo)") },
+            label = { Text("ID de cliente / sesion (para prueba o monitoreo)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -590,7 +580,7 @@ print("Cargado desde script/global")
         OutlinedTextField(
             value = clavePruebaAcceso,
             onValueChange = { clavePruebaAcceso = it },
-            label = { Text("Ingresar contraseña pública o privada de admin") },
+            label = { Text("Ingresar contraseña publica o privada de admin") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -609,16 +599,14 @@ print("Cargado desde script/global")
                     return@Button
                 }
 
-                // 1) Contraseña privada de administrador: nunca suma ni cuenta como cliente activo
                 if (claveIngresada == cfg.adminPassword.trim()) {
                     resultadoValidacion =
-                        "✔ Modo Administrador activo (no suma en usuarios activos ni aparece como cliente)."
+                        "Modo Administrador activo (no suma en usuarios activos ni aparece como cliente)."
                     return@Button
                 }
 
-                // 2) Contraseña pública: activa o consulta contador individual desde el momento de activación
                 if (claveIngresada != cfg.publicPassword.trim()) {
-                    resultadoValidacion = "✘ Contraseña pública incorrecta."
+                    resultadoValidacion = "Contraseña publica incorrecta."
                     return@Button
                 }
 
@@ -645,7 +633,6 @@ print("Cargado desde script/global")
 
         HorizontalDivider()
 
-        // SECCIÓN 3: MONITOREO DE HISTORIAL, VENCIMIENTOS Y SIMULTÁNEOS
         Text(
             "Monitoreo de Sesiones y Uso Reciente",
             style = MaterialTheme.typography.titleMedium,
@@ -707,14 +694,13 @@ print("Cargado desde script/global")
                 else -> "Vigente (${s.remainingFormatted})"
             }
             Text(
-                text = "• ${s.sessionId} -> $estadoEtiqueta",
+                text = "- ${s.sessionId} -> $estadoEtiqueta",
                 style = MaterialTheme.typography.bodySmall
             )
         }
 
         HorizontalDivider()
 
-        // SECCIÓN 4: SUBIR / ACTUALIZAR SCRIPT LUA EN CARPETA GLOBAL
         Text("Crear o actualizar script en carpeta global", style = MaterialTheme.typography.titleMedium)
 
         OutlinedTextField(
@@ -737,7 +723,7 @@ print("Cargado desde script/global")
             value = codigoScript,
             onValueChange = { codigoScript = it },
             leadingIcon = { Icon(Icons.Rounded.Code, contentDescription = null) },
-            label = { Text("Código Lua") },
+            label = { Text("Codigo Lua") },
             minLines = 7,
             modifier = Modifier.fillMaxWidth()
         )
@@ -933,7 +919,7 @@ suspend fun subirArchivoEnCarpetaGitHub(
     val ruta = construirRutaArchivo(carpeta, nombreArchivo)
     val apiUrl = "https://api.github.com/repos/$owner/$repo/contents/$ruta"
     var shaActual = obtenerShaExistente(apiUrl, branch, token)
-    var ultimoResultado = ResultadoPutGitHub(false, false, "No se pudo completar la operación.")
+    var ultimoResultado = ResultadoPutGitHub(false, false, "No se pudo completar la operacion.")
 
     for (intento in 0 until maxReintentos.coerceAtLeast(1)) {
         ultimoResultado = ejecutarPutArchivoGitHub(
@@ -991,7 +977,7 @@ suspend fun registrarYConsultarSesion24h(
     maxReintentos: Int = 5
 ): String = withContext(Dispatchers.IO) {
     if (cfg.githubToken.isBlank()) {
-        return@withContext "Falta el token de GitHub para registrar o consultar la sesión."
+        return@withContext "Falta el token de GitHub para registrar o consultar la sesion."
     }
     if (cfg.lockedGlobal) {
         val msg = cfg.statusMessage.ifBlank { "Script bloqueado remotamente." }
@@ -1005,7 +991,7 @@ suspend fun registrarYConsultarSesion24h(
         .toSet()
 
     if (sessionId in revokedSet) {
-        return@withContext "Sesión '$sessionId' revocada/bloqueada puntualmente."
+        return@withContext "Sesion '$sessionId' revocada/bloqueada puntualmente."
     }
 
     val duracionMs = cfg.durationHours.coerceIn(1, 720) * 3_600_000L
@@ -1055,7 +1041,7 @@ suspend fun registrarYConsultarSesion24h(
             carpeta = cfg.scriptFolder,
             nombreArchivo = "sessions.json",
             contenido = rootJson.toString(2),
-            mensaje = "Actualizar sesión $sessionId",
+            mensaje = "Actualizar sesion $sessionId",
             token = cfg.githubToken,
             shaConocido = archivoActual.sha
         )
@@ -1064,7 +1050,7 @@ suspend fun registrarYConsultarSesion24h(
             return@withContext if (vencido) {
                 "Ciclo cumplido para '$sessionId'. Tiempo restante: 0h 0m (${putRes.mensaje})"
             } else {
-                "Sesión '$sessionId' activa con ciclo individual. Tiempo restante: ${formatearRestante(restanteMs)} (${putRes.mensaje})"
+                "Sesion '$sessionId' activa con ciclo individual. Tiempo restante: ${formatearRestante(restanteMs)} (${putRes.mensaje})"
             }
         }
 
@@ -1075,7 +1061,7 @@ suspend fun registrarYConsultarSesion24h(
         delay((200L * (intento + 1)) + ((intento * 89L) % 240L))
     }
 
-    "No se pudo guardar '$sessionId' tras reintentos por choque de escritura simultánea."
+    "No se pudo guardar '$sessionId' tras reintentos por choque de escritura simultanea."
 }
 
 suspend fun cargarResumenMonitoreoGitHub(cfg: AjustesConfig): ResumenMonitoreo = withContext(Dispatchers.IO) {
@@ -1170,48 +1156,45 @@ suspend fun probarConexionGitHub(
     token: String
 ): String = withContext(Dispatchers.IO) {
     if (token.isBlank()) {
-        return@withContext "✘ Falta el token de GitHub."
+        return@withContext "Falta el token de GitHub."
     }
     val lineas = mutableListOf<String>()
     try {
         val usuario = getGitHub("https://api.github.com/user", token)
         if (usuario.first == 200) {
             val login = runCatching { JSONObject(usuario.second).optString("login") }.getOrDefault("")
-            lineas.add("✔ Conexión con GitHub y token válidos (usuario: $login)")
+            lineas.add("Conexion con GitHub y token validos (usuario: $login)")
         } else {
             lineas.add(
-                if (usuario.first == 401) "✘ Token inválido o vencido (401)"
-                else "✘ No se pudo validar el token (${usuario.first})"
+                if (usuario.first == 401) "Token invalido o vencido (401)"
+                else "No se pudo validar el token (${usuario.first})"
             )
-            return@withContext lineas.joinToString("
-")
+            return@withContext lineas.joinToString("\n")
         }
 
         val repoResp = getGitHub("https://api.github.com/repos/$owner/$repo", token)
         if (repoResp.first == 200) {
-            lineas.add("✔ Repositorio $owner/$repo encontrado")
+            lineas.add("Repositorio $owner/$repo encontrado")
             val permisos = runCatching { JSONObject(repoResp.second).optJSONObject("permissions") }.getOrNull()
             if (permisos == null) {
-                lineas.add("ℹ No se pudo verificar el permiso de escritura; se comprobará al subir un script")
+                lineas.add("No se pudo verificar el permiso de escritura; se comprobara al subir un script")
             } else if (permisos.optBoolean("push", false)) {
-                lineas.add("✔ El token puede escribir en el repositorio")
+                lineas.add("El token puede escribir en el repositorio")
             } else {
-                lineas.add("✘ El token no tiene permiso de escritura (Contents: Read & write)")
+                lineas.add("El token no tiene permiso de escritura (Contents: Read & write)")
             }
         } else {
-            lineas.add("✘ No se encontró el repositorio o el token no tiene acceso (${repoResp.first})")
-            return@withContext lineas.joinToString("
-")
+            lineas.add("No se encontro el repositorio o el token no tiene acceso (${repoResp.first})")
+            return@withContext lineas.joinToString("\n")
         }
 
         val ramaResp = getGitHub("https://api.github.com/repos/$owner/$repo/branches/$branch", token)
         lineas.add(
-            if (ramaResp.first == 200) "✔ La rama $branch existe"
-            else "✘ La rama $branch no existe (${ramaResp.first})"
+            if (ramaResp.first == 200) "La rama $branch existe"
+            else "La rama $branch no existe (${ramaResp.first})"
         )
-        lineas.joinToString("
-")
+        lineas.joinToString("\n")
     } catch (e: Exception) {
-        "✘ Sin conexión o error de red: ${e.message ?: "desconocido"}"
+        "Sin conexion o error de red: ${e.message ?: "desconocido"}"
     }
 }
