@@ -1,4 +1,6 @@
--- RODSER HUB - Autoapuntado + Antena + Sesión Guardada + Temporizador + Username Roblox + Minimizar/Mover
+-- RODSER HUB - Duels.lua
+-- Autoapuntado (Cuerpo/Cabeza) + Antena/Cuadrito + Sesion 1 vez + Temporizador continuo + Username Roblox + Minimizar/Mover
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -14,9 +16,9 @@ if not playerGui then return end
 local CFG = {
 	PASSWORD = "RODSER-NUEVA-24H",
 	ControlUrl = "https://raw.githubusercontent.com/rodservargas-creator/RODSER-HUB/main/script/control.json",
-	ClientLogUrl = "",
 	SaveFile = "RodserHub_Session.json",
 	ClientLogFile = "RodserHub_Clients.json",
+	KnifeIconAssetId = "", -- Solo formato Roblox, ej: "rbxassetid://1234567890"
 	IconFallbackText = "🔪",
 	AIM_MAX_DISTANCE_ALL = 350,
 	AIM_MAX_DISTANCE_DUELS = 380,
@@ -125,22 +127,6 @@ local function recordClientAccess(passwordUsed)
 		passwordUsed = passwordUsed,
 		timestamp = nowUnix(),
 	}
-
-	if CFG.ClientLogUrl and CFG.ClientLogUrl ~= "" then
-		pcall(function()
-			local body = HttpService:JSONEncode(payload)
-			if type(http_request) == "function" then
-				http_request({ Url = CFG.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
-			elseif type(request) == "function" then
-				request({ Url = CFG.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
-			elseif type(syn) == "table" and type(syn.request) == "function" then
-				syn.request({ Url = CFG.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
-			else
-				HttpService:PostAsync(CFG.ClientLogUrl, body, Enum.HttpContentType.ApplicationJson)
-			end
-		end)
-	end
-
 	if canFs then
 		pcall(function()
 			local list = {}
@@ -180,8 +166,16 @@ local function syncRemoteControl()
 end
 pcall(function() task.spawn(syncRemoteControl) end)
 
+local function isSessionValidForCurrentPassword(sess)
+	if not sess or sess.unlocked ~= true then return false end
+	if sess.passwordUsed ~= "" and sess.passwordUsed ~= CFG.PASSWORD then
+		return false
+	end
+	return true
+end
+
 local state = {
-	unlocked = (session.unlocked == true),
+	unlocked = isSessionValidForCurrentPassword(session),
 	aimOn = false,
 	aimMode = "Duels", -- "Todo Juego" | "Duels"
 	aimPart = "Cuerpo", -- "Cuerpo" | "Cabeza"
@@ -208,6 +202,10 @@ local function formatElapsed(sec)
 	return string.format("%02d:%02d:%02d", h, m, seg)
 end
 
+local function isRobloxAssetId(val)
+	return type(val) == "string" and string.match(val, "^rbxassetid://%d+$") ~= nil
+end
+
 --------------------------------------------------------------------
 -- Interfaz (Arrastrable + Minimizable + Contraseña 1 vez + Timer)
 --------------------------------------------------------------------
@@ -230,24 +228,38 @@ local function clampPos(frameObj, x, y)
 	       math.clamp(y, 6, math.max(6, scr.Y - h - 6))
 end
 
-local bubble = Instance.new("TextButton")
+local hasAsset = isRobloxAssetId(CFG.KnifeIconAssetId)
+
+local bubble = Instance.new("ImageButton")
 bubble.Name = "KnifeBubble"
-bubble.Size = UDim2.fromOffset(52, 52)
+bubble.Size = UDim2.fromOffset(54, 54)
 bubble.Position = UDim2.fromOffset(20, 80)
 bubble.BackgroundColor3 = UI.CARD_BG
-bubble.Text = CFG.IconFallbackText
-bubble.Font = Enum.Font.GothamBold
-bubble.TextSize = 22
-bubble.TextColor3 = UI.TEXT_MAIN
+bubble.Image = hasAsset and CFG.KnifeIconAssetId or ""
+bubble.ScaleType = Enum.ScaleType.Crop
+bubble.Text = ""
 bubble.Active = true
 bubble.Visible = false
 bubble.ZIndex = 30
 bubble.Parent = gui
 Instance.new("UICorner", bubble).CornerRadius = UDim.new(1, 0)
+
 local bStroke = Instance.new("UIStroke")
 bStroke.Color = UI.ACCENT
 bStroke.Thickness = 2
 bStroke.Parent = bubble
+
+local fallbackLbl = Instance.new("TextLabel")
+fallbackLbl.Name = "FallbackIcon"
+fallbackLbl.Size = UDim2.fromScale(1, 1)
+fallbackLbl.BackgroundTransparency = 1
+fallbackLbl.Text = CFG.IconFallbackText
+fallbackLbl.Font = Enum.Font.GothamBold
+fallbackLbl.TextSize = 22
+fallbackLbl.TextColor3 = UI.TEXT_MAIN
+fallbackLbl.Visible = not hasAsset
+fallbackLbl.ZIndex = 31
+fallbackLbl.Parent = bubble
 
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"
@@ -307,7 +319,7 @@ timerLabel.Font = Enum.Font.GothamBold
 timerLabel.TextSize = 11
 timerLabel.TextColor3 = UI.ACCENT
 timerLabel.TextXAlignment = Enum.TextXAlignment.Center
-timerLabel.Text = "Tiempo: 00:00:00 · @" .. tostring(session.username or player.Name)
+timerLabel.Text = "Tiempo: 00:00:00 · @" .. tostring(player.Name)
 timerLabel.ZIndex = 21
 timerLabel.Parent = panel
 
@@ -490,10 +502,15 @@ local function refreshCtrlUI()
 	modeBtn.BackgroundColor3 = (state.aimMode == "Duels") and UI.DUELS_C or UI.ACCENT
 end
 
-local function activateSession()
+local function activateSession(passUsed)
 	state.unlocked = true
 	if not session.startTime then
 		session.startTime = nowUnix()
+	end
+	if passUsed and passUsed ~= "" then
+		session.passwordUsed = passUsed
+	elseif session.passwordUsed == "" then
+		session.passwordUsed = CFG.PASSWORD
 	end
 	session.unlocked = true
 	session.username = player.Name
@@ -506,7 +523,7 @@ local function activateSession()
 end
 
 if state.unlocked then
-	activateSession()
+	activateSession(session.passwordUsed)
 end
 
 enterBtn.Activated:Connect(function()
@@ -518,9 +535,12 @@ enterBtn.Activated:Connect(function()
 	end
 	local typed = string.gsub(passBox.Text or "", "^%s*(.-)%s*$", "%1")
 	if typed == CFG.PASSWORD then
-		session.passwordUsed = typed
-		session.startTime = session.startTime or nowUnix()
-		activateSession()
+		if session.passwordUsed ~= "" and session.passwordUsed ~= typed then
+			session.startTime = nowUnix()
+		else
+			session.startTime = session.startTime or nowUnix()
+		end
+		activateSession(typed)
 		pcall(recordClientAccess, typed)
 	else
 		passBox.Text = ""
@@ -551,7 +571,7 @@ end)
 
 task.spawn(function()
 	while gui and gui.Parent do
-		local who = session.username or player.Name
+		local who = player.Name
 		if state.unlocked and session.startTime then
 			timerLabel.Text = "Tiempo: " .. formatElapsed(nowUnix() - session.startTime) .. " · @" .. tostring(who)
 		else
@@ -1062,4 +1082,3 @@ RunService:BindToRenderStep(CFG.BIND_RENDER, Enum.RenderPriority.Last.Value, upd
 
 pcall(function() RunService:UnbindFromHeartbeat(CFG.BIND_HEARTBEAT) end)
 RunService:BindToHeartbeat(CFG.BIND_HEARTBEAT, updateHeartbeatLoop)
-

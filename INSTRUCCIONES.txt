@@ -1,0 +1,15 @@
+RODSER HUB - Paquete listo para descomprimir y subir a GitHub
+
+Contenido del ZIP:
+1. script/Duels.lua
+   - Autoapuntado (Cuerpo y Cabeza) + Antena + Cuadrito + punto + distancia en metros.
+   - Contraseña guardada una sola vez en RodserHub_Session.json (si cambias la contraseña en control.json, vuelve a pedirla).
+   - Temporizador continuo arriba del panel calculado con tiempo Unix (sigue contando aunque cierres o salgas del juego).
+   - Detecta y muestra el @username real de Roblox (player.Name) arriba del menú y registra los accesos en RodserHub_Clients.json.
+   - Panel arrastrable a cualquier posición y botón de minimizar (–) hacia la burbuja flotante arrastrable (🔪 o rbxassetid://).
+
+2. script/control.json
+   - Archivo de control remoto para tu repositorio rodservargas-creator/RODSER-HUB.
+
+3. .github/workflows/build-apk.yml
+   - Workflow de ejemplo para compilar una APK en GitHub Actions si tu proyecto Android está en el repositorio. (Si ya tienes tu propio workflow en GitHub Actions, solo copia script/Duels.lua y script/control.json a tu repo y ejecuta tu workflow).
