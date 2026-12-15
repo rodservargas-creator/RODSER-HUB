@@ -17,7 +17,8 @@
   "silent_telemetry": true,
   "revoked_sessions": [
     "cliente_demo_01",
-    "cliente_1797309612269"
+    "cliente_1797309612269",
+    "4"
   ],
-  "updated_at_ms": 1797309707079
+  "updated_at_ms": 1797309709704
 }
