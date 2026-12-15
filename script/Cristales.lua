@@ -15,7 +15,7 @@ local CFG = {
 	IconOffText = "🪜",
 	IconOnText = "🪟",
 	TRUE_COLOR = Color3.fromRGB(0, 255, 110),
-	SCAN_EVERY = 0.7,
+	SCAN_EVERY = 0.6,
 }
 
 local UI = {
@@ -33,6 +33,7 @@ local state = {
 	active = true,
 	minimized = false,
 	startClock = os.clock(),
+	lastCount = 0,
 }
 
 local function fmtTime(sec)
@@ -44,7 +45,7 @@ local function fmtTime(sec)
 end
 
 --------------------------------------------------------------------
--- Detector de cristales verdaderos (solo marca el verdadero en verde)
+-- Detector de cristales / escaleras verdaderos (solo marca el verdadero en verde)
 --------------------------------------------------------------------
 local marked = {}
 
@@ -58,16 +59,18 @@ local function clearMarks()
 		end
 	end
 	table.clear(marked)
+	state.lastCount = 0
 end
 
 local function addMark(part)
 	if not part or not part:IsA("BasePart") or marked[part] then return end
 	local origColor = part.Color
+
 	local hl = Instance.new("Highlight")
 	hl.Name = "RodserTrueCrystalHL"
 	hl.Adornee = part
 	hl.FillColor = CFG.TRUE_COLOR
-	hl.FillTransparency = 0.25
+	hl.FillTransparency = 0.2
 	hl.OutlineColor = Color3.fromRGB(220, 255, 230)
 	hl.OutlineTransparency = 0
 	hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
@@ -101,6 +104,8 @@ local function hasFakeWord(s)
 		or string.find(l, "wrong") ~= nil
 		or string.find(l, "fall") ~= nil
 		or string.find(l, "kill") ~= nil
+		or string.find(l, "falso") ~= nil
+		or string.find(l, "romper") ~= nil
 end
 
 local function hasTrueWord(s)
@@ -110,30 +115,55 @@ local function hasTrueWord(s)
 		or string.find(l, "safe") ~= nil
 		or string.find(l, "correct") ~= nil
 		or string.find(l, "solid") ~= nil
+		or string.find(l, "verdad") ~= nil
+		or string.find(l, "segur") ~= nil
 end
 
-local function isCandidateGlass(part)
+local function isIgnoredContainer(part)
+	local p = part
+	while p and p ~= workspace do
+		if p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") then
+			return true
+		end
+		p = p.Parent
+	end
+	return false
+end
+
+local function isCandidateTile(part)
 	if not part:IsA("BasePart") then return false end
-	if part.Transparency >= 0.95 then return false end
+	if isIgnoredContainer(part) then return false end
+	if part.Transparency >= 0.98 then return false end
 	local sz = part.Size
-	if sz.Y > 4 or sz.X < 2.5 or sz.Z < 2.5 or sz.X > 35 or sz.Z > 35 then
+	-- Paneles o escalones de puente/escalera
+	if sz.Y > 6 or sz.X < 1.5 or sz.Z < 1.5 or sz.X > 45 or sz.Z > 45 then
 		return false
 	end
-	local matOk = (part.Material == Enum.Material.Glass or part.Material == Enum.Material.SmoothPlastic or part.Material == Enum.Material.Neon)
-	local nameLower = string.lower(part.Name)
-	local parentLower = string.lower(part.Parent and part.Parent.Name or "")
-	local wordOk = string.find(nameLower, "glass") ~= nil
-		or string.find(nameLower, "cristal") ~= nil
-		or string.find(nameLower, "tile") ~= nil
-		or string.find(nameLower, "panel") ~= nil
-		or string.find(parentLower, "glass") ~= nil
-		or string.find(parentLower, "cristal") ~= nil
-		or string.find(parentLower, "bridge") ~= nil
-		or string.find(parentLower, "puente") ~= nil
-	return matOk or wordOk
+	local nameL = string.lower(part.Name)
+	local parentL = string.lower(part.Parent and part.Parent.Name or "")
+	local grandL = string.lower((part.Parent and part.Parent.Parent) and part.Parent.Parent.Name or "")
+
+	local matOk = (
+		part.Material == Enum.Material.Glass
+		or part.Material == Enum.Material.SmoothPlastic
+		or part.Material == Enum.Material.Neon
+		or part.Material == Enum.Material.ForceField
+		or part.Material == Enum.Material.Plastic
+	)
+	local wordOk = (
+		string.find(nameL, "glass") ~= nil or string.find(nameL, "cristal") ~= nil
+		or string.find(nameL, "tile") ~= nil or string.find(nameL, "panel") ~= nil
+		or string.find(nameL, "step") ~= nil or string.find(nameL, "stair") ~= nil
+		or string.find(nameL, "escal") ~= nil or string.find(nameL, "bridge") ~= nil
+		or string.find(parentL, "glass") ~= nil or string.find(parentL, "cristal") ~= nil
+		or string.find(parentL, "bridge") ~= nil or string.find(parentL, "puente") ~= nil
+		or string.find(parentL, "stair") ~= nil or string.find(parentL, "escal") ~= nil
+		or string.find(grandL, "bridge") ~= nil or string.find(grandL, "puente") ~= nil
+	)
+	return matOk and wordOk
 end
 
-local function hasTrigger(part)
+local function hasTriggerOrScript(part)
 	if part:FindFirstChildOfClass("TouchTransmitter") then return true end
 	for _, d in ipairs(part:GetDescendants()) do
 		if d:IsA("TouchTransmitter") or d:IsA("Script") or d:IsA("LocalScript") then
@@ -153,10 +183,29 @@ local function scanCrystals()
 	local unknowns = {}
 
 	for _, desc in ipairs(workspace:GetDescendants()) do
-		if isCandidateGlass(desc) then
-			if desc.CanCollide == false or hasFakeWord(desc.Name) or hasFakeWord(desc.Parent and desc.Parent.Name or "") then
-				-- Cristal falso: no se marca
-			elseif hasTrueWord(desc.Name) or hasTrueWord(desc.Parent and desc.Parent.Name or "") then
+		if isCandidateTile(desc) then
+			local pName = desc.Name
+			local parName = desc.Parent and desc.Parent.Name or ""
+			local explicitFake = false
+
+			for _, obj in ipairs({ desc, desc.Parent }) do
+				if obj then
+					for k, v in pairs(obj:GetAttributes()) do
+						local kl = string.lower(k)
+						if (v == true and (string.find(kl, "fake") or string.find(kl, "false") or string.find(kl, "break") or string.find(kl, "trap") or string.find(kl, "wrong")))
+							or (v == false and (string.find(kl, "true") or string.find(kl, "real") or string.find(kl, "safe") or string.find(kl, "correct"))) then
+							explicitFake = true
+						elseif (v == true and (string.find(kl, "true") or string.find(kl, "real") or string.find(kl, "safe") or string.find(kl, "correct")))
+							or (v == false and (string.find(kl, "fake") or string.find(kl, "false") or string.find(kl, "break") or string.find(kl, "trap"))) then
+							safeTargets[desc] = true
+						end
+					end
+				end
+			end
+
+			if explicitFake or desc.CanCollide == false or hasFakeWord(pName) or hasFakeWord(parName) then
+				-- Cristal/escalón falso: no se marca
+			elseif safeTargets[desc] or hasTrueWord(pName) or hasTrueWord(parName) then
 				safeTargets[desc] = true
 			else
 				table.insert(unknowns, desc)
@@ -164,6 +213,7 @@ local function scanCrystals()
 		end
 	end
 
+	-- Compara cristales/escalones cercanos de la misma fila/nivel
 	local checked = {}
 	for i = 1, #unknowns do
 		local a = unknowns[i]
@@ -174,18 +224,18 @@ local function scanCrystals()
 				if not checked[b] then
 					local dy = math.abs(a.Position.Y - b.Position.Y)
 					local distXZ = (Vector2.new(a.Position.X, a.Position.Z) - Vector2.new(b.Position.X, b.Position.Z)).Magnitude
-					if dy <= 1.2 and distXZ >= 3 and distXZ <= 28 then
+					if dy <= 2.5 and distXZ >= 2 and distXZ <= 35 then
 						table.insert(row, b)
 					end
 				end
 			end
 
-			if #row >= 2 and #row <= 4 then
+			if #row >= 2 and #row <= 6 then
 				local withTrig = {}
 				local withoutTrig = {}
 				for _, tile in ipairs(row) do
 					checked[tile] = true
-					if hasTrigger(tile) then
+					if hasTriggerOrScript(tile) then
 						table.insert(withTrig, tile)
 					else
 						table.insert(withoutTrig, tile)
@@ -206,9 +256,12 @@ local function scanCrystals()
 		end
 	end
 
+	local count = 0
 	for okPart, _ in pairs(safeTargets) do
 		addMark(okPart)
+		count += 1
 	end
+	state.lastCount = count
 end
 
 --------------------------------------------------------------------
@@ -246,7 +299,7 @@ Instance.new("UICorner", bubble).CornerRadius = UDim.new(1, 0)
 
 local panel = Instance.new("Frame")
 panel.Name = "MainBox"
-panel.Size = UDim2.fromOffset(230, 126)
+panel.Size = UDim2.fromOffset(238, 132)
 panel.Position = UDim2.fromOffset(30, 100)
 panel.BackgroundColor3 = UI.BG
 panel.BorderSizePixel = 0
@@ -297,20 +350,20 @@ toggleBtn.Position = UDim2.fromOffset(8, 36)
 toggleBtn.BackgroundColor3 = UI.ON_COL
 toggleBtn.TextColor3 = UI.TEXT
 toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.TextSize = 12
+toggleBtn.TextSize = 11
 toggleBtn.Text = CFG.IconOnText .. " CRISTAL VERDADERO: ON"
 toggleBtn.Parent = panel
 Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
 
 local refreshBtn = Instance.new("TextButton")
 refreshBtn.Name = "RefreshBtn"
-refreshBtn.Size = UDim2.new(1, -16, 0, 32)
+refreshBtn.Size = UDim2.new(1, -16, 0, 34)
 refreshBtn.Position = UDim2.fromOffset(8, 84)
 refreshBtn.BackgroundColor3 = UI.BTN
 refreshBtn.TextColor3 = UI.TEXT
 refreshBtn.Font = Enum.Font.GothamBold
 refreshBtn.TextSize = 11
-refreshBtn.Text = "🔄 Escanear puente"
+refreshBtn.Text = "🔄 Escanear escalera/cristal"
 refreshBtn.Parent = panel
 Instance.new("UICorner", refreshBtn).CornerRadius = UDim.new(0, 8)
 
@@ -331,7 +384,9 @@ end
 
 local function refreshButtons()
 	local icon = state.active and CFG.IconOnText or CFG.IconOffText
-	toggleBtn.Text = state.active and (icon .. " CRISTAL VERDADERO: ON") or (icon .. " CRISTAL VERDADERO: OFF")
+	toggleBtn.Text = state.active
+		and (icon .. " VERDADEROS: ON (" .. tostring(state.lastCount) .. ")")
+		or (icon .. " VERDADEROS: OFF")
 	toggleBtn.BackgroundColor3 = state.active and UI.ON_COL or UI.OFF_COL
 	bubble.Text = icon
 	bubble.BackgroundColor3 = state.active and UI.ON_COL or UI.BTN
@@ -399,26 +454,29 @@ end)
 
 toggleBtn.Activated:Connect(function()
 	state.active = not state.active
-	refreshButtons()
 	if state.active then
 		pcall(scanCrystals)
 	else
 		clearMarks()
 	end
+	refreshButtons()
 end)
 
 refreshBtn.Activated:Connect(function()
 	clearMarks()
 	pcall(scanCrystals)
+	refreshButtons()
 end)
 
 pcall(scanCrystals)
+refreshButtons()
 
 task.spawn(function()
 	while sg and sg.Parent do
 		userTimeLbl.Text = fmtTime(os.clock() - state.startClock) .. " · @" .. tostring(player.Name)
 		if state.active then
 			pcall(scanCrystals)
+			refreshButtons()
 		end
 		task.wait(CFG.SCAN_EVERY)
 	end
