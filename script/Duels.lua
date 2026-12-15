@@ -1,37 +1,93 @@
--- RODSER HUB - Autoapuntado + Icono flotante movible y minimizable
+-- RODSER HUB - Autoapuntado + Antena + Sesión Guardada + Temporizador + Username Roblox
 local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local Workspace = game:GetService("Workspace")
 local HttpService = game:GetService("HttpService")
 
-local localPlayer = Players.LocalPlayer
-if not localPlayer then
-	localPlayer = Players.PlayerAdded:Wait()
+local player = Players.LocalPlayer
+if not player then
+	player = Players.PlayerAdded:Wait()
 end
+local playerGui = player:WaitForChild("PlayerGui", 10)
+if not playerGui then return end
 
-local Config = {
-	Password = "DeGoBooM",
+local CFG = {
+	PASSWORD = "RODSER-NUEVA-24H",
 	ControlUrl = "https://raw.githubusercontent.com/rodservargas-creator/RODSER-HUB/main/script/control.json",
 	ClientLogUrl = "", -- Opcional: pon aquí tu endpoint/webhook si quieres recibir accesos en vivo
 	SaveFile = "RodserHub_Session.json",
 	ClientLogFile = "RodserHub_Clients.json",
-	AimSmoothness = 0.22,
-	MaxDistance = 600,
-	BodyOffsetY = -0.35, -- Mitad del pecho y un poco más abajo
-	KnifeIconAssetId = "",
-	IconFallbackText = "🔪",
-	StartMinimized = false
+	AIM_MAX_DISTANCE_ALL = 350,
+	AIM_MAX_DISTANCE_DUELS = 380,
+	ANTENNA_MAX_DISTANCE = 260,
+	AIM_CAPTURE_RADIUS_PX = 280,
+	AIM_SMOOTH_MIN = 0.45,
+	AIM_SMOOTH_MAX = 0.98,
+	PAN_DRAG_THRESHOLD = 22,
+	PAN_COOLDOWN_SECONDS = 0.10,
+	REQUIRE_VISIBLE_FOR_AIM = true,
+	BIND_RENDER = "RodserHub_AimAntenna_Render",
+	BIND_HEARTBEAT = "RodserHub_AimAntenna_Heartbeat",
+}
+
+local UI = {
+	PANEL_BG   = Color3.fromRGB(14, 17, 27),
+	CARD_BG    = Color3.fromRGB(24, 28, 43),
+	BTN_BG     = Color3.fromRGB(38, 44, 66),
+	ACCENT     = Color3.fromRGB(0, 210, 255),
+	DUELS_C    = Color3.fromRGB(255, 145, 45),
+	BOX_COLOR  = Color3.fromRGB(255, 65, 220),
+	ON_COLOR   = Color3.fromRGB(0, 195, 115),
+	OFF_COLOR  = Color3.fromRGB(165, 52, 65),
+	FIRE_RED   = Color3.fromRGB(245, 58, 72),
+	ANTENNA_C  = Color3.fromRGB(255, 210, 50),
+	TEXT_MAIN  = Color3.fromRGB(245, 248, 255),
+	TEXT_MUTED = Color3.fromRGB(168, 178, 205),
+}
+
+local LINE_PALETTE = {
+	{ name = "Naranja",  color = Color3.fromRGB(255, 145, 45) },
+	{ name = "Amarillo", color = Color3.fromRGB(255, 210, 50) },
+	{ name = "Cian",     color = Color3.fromRGB(0, 225, 255) },
+	{ name = "Lima",     color = Color3.fromRGB(70, 245, 125) },
+	{ name = "Rojo",     color = Color3.fromRGB(255, 65, 85) },
+	{ name = "Blanco",   color = Color3.fromRGB(245, 248, 255) },
+}
+
+local BOX_PALETTE = {
+	{ name = "Magenta",  color = Color3.fromRGB(255, 65, 220) },
+	{ name = "Cian",     color = Color3.fromRGB(0, 225, 255) },
+	{ name = "Lima",     color = Color3.fromRGB(70, 245, 125) },
+	{ name = "Ámbar",    color = Color3.fromRGB(255, 185, 45) },
+	{ name = "Rojo",     color = Color3.fromRGB(255, 65, 85) },
+	{ name = "Blanco",   color = Color3.fromRGB(245, 248, 255) },
 }
 
 local canFs = (type(isfile) == "function" and type(readfile) == "function" and type(writefile) == "function")
 
+local function nowUnix()
+	local ok, dt = pcall(function()
+		return DateTime.now().UnixTimestamp
+	end)
+	if ok and type(dt) == "number" and dt > 0 then
+		return math.floor(dt)
+	end
+	return os.time()
+end
+
 local function loadSession()
-	local def = { unlocked = false, startTime = nil, passwordUsed = "", username = localPlayer.Name }
+	local def = {
+		unlocked = false,
+		startTime = nil,
+		passwordUsed = "",
+		username = player.Name,
+		displayName = player.DisplayName,
+		userId = player.UserId,
+	}
 	if not canFs then return def end
 	local ok, raw = pcall(function()
-		if isfile(Config.SaveFile) then
-			return readfile(Config.SaveFile)
+		if isfile(CFG.SaveFile) then
+			return readfile(CFG.SaveFile)
 		end
 		return nil
 	end)
@@ -44,7 +100,9 @@ local function loadSession()
 				unlocked = (data.unlocked == true),
 				startTime = tonumber(data.startTime),
 				passwordUsed = tostring(data.passwordUsed or ""),
-				username = tostring(data.username or localPlayer.Name)
+				username = tostring(data.username or player.Name),
+				displayName = tostring(data.displayName or player.DisplayName),
+				userId = tonumber(data.userId) or player.UserId,
 			}
 		end
 	end
@@ -54,30 +112,30 @@ end
 local function saveSession(sess)
 	if not canFs then return end
 	pcall(function()
-		writefile(Config.SaveFile, HttpService:JSONEncode(sess))
+		writefile(CFG.SaveFile, HttpService:JSONEncode(sess))
 	end)
 end
 
 local function recordClientAccess(passwordUsed)
 	local payload = {
-		username = localPlayer.Name,
-		displayName = localPlayer.DisplayName,
-		userId = localPlayer.UserId,
+		username = player.Name,
+		displayName = player.DisplayName,
+		userId = player.UserId,
 		passwordUsed = passwordUsed,
-		timestamp = os.time()
+		timestamp = nowUnix(),
 	}
 
-	if Config.ClientLogUrl and Config.ClientLogUrl ~= "" then
+	if CFG.ClientLogUrl and CFG.ClientLogUrl ~= "" then
 		pcall(function()
 			local body = HttpService:JSONEncode(payload)
 			if type(http_request) == "function" then
-				http_request({ Url = Config.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
+				http_request({ Url = CFG.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
 			elseif type(request) == "function" then
-				request({ Url = Config.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
+				request({ Url = CFG.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
 			elseif type(syn) == "table" and type(syn.request) == "function" then
-				syn.request({ Url = Config.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
+				syn.request({ Url = CFG.ClientLogUrl, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
 			else
-				HttpService:PostAsync(Config.ClientLogUrl, body, Enum.HttpContentType.ApplicationJson)
+				HttpService:PostAsync(CFG.ClientLogUrl, body, Enum.HttpContentType.ApplicationJson)
 			end
 		end)
 	end
@@ -85,15 +143,15 @@ local function recordClientAccess(passwordUsed)
 	if canFs then
 		pcall(function()
 			local list = {}
-			if isfile(Config.ClientLogFile) then
-				local existing = readfile(Config.ClientLogFile)
+			if isfile(CFG.ClientLogFile) then
+				local existing = readfile(CFG.ClientLogFile)
 				local decOk, dec = pcall(function() return HttpService:JSONDecode(existing) end)
 				if decOk and type(dec) == "table" then
 					list = dec
 				end
 			end
 			table.insert(list, payload)
-			writefile(Config.ClientLogFile, HttpService:JSONEncode(list))
+			writefile(CFG.ClientLogFile, HttpService:JSONEncode(list))
 		end)
 	end
 end
@@ -101,538 +159,416 @@ end
 local session = loadSession()
 local remoteLocked = false
 local remotePaused = false
-local remoteStatusMessage = "Script bloqueado desde el panel."
 
 local function syncRemoteControl()
-	if not Config.ControlUrl or Config.ControlUrl == "" then return end
+	if not CFG.ControlUrl or CFG.ControlUrl == "" then return end
 	local ok, raw = pcall(function()
-		local sep = string.find(Config.ControlUrl, "?") and "&" or "?"
-		return game:HttpGet(Config.ControlUrl .. sep .. "t=" .. tostring(os.time()))
+		local sep = string.find(CFG.ControlUrl, "?") and "&" or "?"
+		return game:HttpGet(CFG.ControlUrl .. sep .. "t=" .. tostring(nowUnix()))
 	end)
 	if ok and type(raw) == "string" and raw ~= "" then
-		local decodedOk, data = pcall(function()
-			return HttpService:JSONDecode(raw)
-		end)
-		if decodedOk and type(data) == "table" then
+		local dOk, data = pcall(function() return HttpService:JSONDecode(raw) end)
+		if dOk and type(data) == "table" then
 			if type(data.public_key) == "string" and data.public_key ~= "" then
-				Config.Password = data.public_key
+				CFG.PASSWORD = data.public_key
 			end
 			remoteLocked = (data.locked == true)
 			remotePaused = (data.paused == true)
-			if type(data.status_message) == "string" and data.status_message ~= "" then
-				remoteStatusMessage = data.status_message
-			end
 		end
 	end
 end
+pcall(function() task.spawn(syncRemoteControl) end)
 
-local aimEnabled = false
-local unlocked = (session.unlocked == true)
-local menuOpen = not Config.StartMinimized
-local aimMode = "Head" -- "Head" o "Body"
+local state = {
+	unlocked = (session.unlocked == true),
+	aimOn = false,
+	aimMode = "Duels", -- "Todo Juego" | "Duels"
+	aimPart = "Cuerpo", -- "Cuerpo" | "Cabeza"
+	aimSmoothPct = 65,
+	antennaOn = true,
+	lineColorIdx = 1,
+	boxColorIdx = 1,
+}
 
-local function getSafeGuiParent()
-	if type(gethui) == "function" then
-		local ok, hui = pcall(gethui)
-		if ok and hui then return hui end
-	end
-	local okCore, coreGui = pcall(function()
-		return game:GetService("CoreGui")
-	end)
-	if okCore and coreGui then
-		local testProbe = Instance.new("Folder")
-		local canParent = pcall(function()
-			testProbe.Parent = coreGui
-			testProbe:Destroy()
-		end)
-		if canParent then
-			return coreGui
-		end
-	end
-	return localPlayer:WaitForChild("PlayerGui", 10)
+local function currentLineColorEntry()
+	return LINE_PALETTE[state.lineColorIdx] or LINE_PALETTE[1]
 end
 
-local parentGui = getSafeGuiParent()
-if not parentGui then return end
-
-pcall(function()
-	local old = parentGui:FindFirstChild("RodserAimGui")
-	if old then old:Destroy() end
-end)
-
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "RodserAimGui"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = parentGui
-
-local espFolder = Instance.new("Folder")
-espFolder.Name = "RodserAimVisuals"
-espFolder.Parent = screenGui
-
-local boxFrame = Instance.new("Frame")
-boxFrame.Name = "TargetBox"
-boxFrame.BackgroundTransparency = 1
-boxFrame.BorderSizePixel = 0
-boxFrame.Visible = false
-boxFrame.Parent = espFolder
-
-local boxStroke = Instance.new("UIStroke")
-boxStroke.Color = Color3.fromRGB(94, 161, 255)
-boxStroke.Thickness = 2
-boxStroke.Parent = boxFrame
-
-local tracerLine = Instance.new("Frame")
-tracerLine.Name = "Antenita"
-tracerLine.BackgroundColor3 = Color3.fromRGB(94, 161, 255)
-tracerLine.BorderSizePixel = 0
-tracerLine.AnchorPoint = Vector2.new(0.5, 0.5)
-tracerLine.Visible = false
-tracerLine.Parent = espFolder
-
-local menuBubbleBtn = Instance.new("ImageButton")
-menuBubbleBtn.Name = "MenuKnifeBubble"
-menuBubbleBtn.Size = UDim2.new(0, 52, 0, 52)
-menuBubbleBtn.Position = UDim2.new(0.08, 0, 0.45, 0)
-menuBubbleBtn.BackgroundColor3 = Color3.fromRGB(22, 30, 44)
-menuBubbleBtn.BorderSizePixel = 0
-menuBubbleBtn.Active = true
-menuBubbleBtn.Parent = screenGui
-
-local bubbleCorner = Instance.new("UICorner")
-bubbleCorner.CornerRadius = UDim.new(1, 0)
-bubbleCorner.Parent = menuBubbleBtn
-
-local bubbleStroke = Instance.new("UIStroke")
-bubbleStroke.Color = Color3.fromRGB(94, 161, 255)
-bubbleStroke.Thickness = 2
-bubbleStroke.Parent = menuBubbleBtn
-
-if Config.KnifeIconAssetId ~= "" then
-	menuBubbleBtn.Image = Config.KnifeIconAssetId
-	menuBubbleBtn.ScaleType = Enum.ScaleType.Fit
-else
-	local iconLabel = Instance.new("TextLabel")
-	iconLabel.Size = UDim2.new(1, 0, 1, 0)
-	iconLabel.BackgroundTransparency = 1
-	iconLabel.Text = Config.IconFallbackText
-	iconLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	iconLabel.TextSize = 22
-	iconLabel.Font = Enum.Font.GothamBold
-	iconLabel.Parent = menuBubbleBtn
-end
-
-local panel = Instance.new("Frame")
-panel.Name = "MainPanel"
-panel.Size = UDim2.new(0, 224, 0, 164)
-panel.Position = UDim2.new(0.5, -112, 0.2, 0)
-panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
-panel.BorderSizePixel = 0
-panel.Active = true
-panel.Visible = menuOpen
-panel.Parent = screenGui
-
-local panelCorner = Instance.new("UICorner")
-panelCorner.CornerRadius = UDim.new(0, 14)
-panelCorner.Parent = panel
-
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Color = Color3.fromRGB(55, 70, 95)
-panelStroke.Thickness = 1.5
-panelStroke.Parent = panel
-
-local timerLabel = Instance.new("TextLabel")
-timerLabel.Name = "SessionTimerLabel"
-timerLabel.Size = UDim2.new(1, -24, 0, 18)
-timerLabel.Position = UDim2.new(0, 12, 0, 6)
-timerLabel.BackgroundTransparency = 1
-timerLabel.Text = "Tiempo: 00:00:00"
-timerLabel.TextColor3 = Color3.fromRGB(130, 195, 255)
-timerLabel.TextSize = 11
-timerLabel.Font = Enum.Font.GothamBold
-timerLabel.TextXAlignment = Enum.TextXAlignment.Center
-timerLabel.Parent = panel
-
-local grabArea = Instance.new("Frame")
-grabArea.Name = "IphoneBarArea"
-grabArea.Size = UDim2.new(1, 0, 0, 26)
-grabArea.Position = UDim2.new(0, 0, 0, 20)
-grabArea.BackgroundTransparency = 1
-grabArea.Parent = panel
-
-local iphoneBar = Instance.new("Frame")
-iphoneBar.Name = "IphoneBar"
-iphoneBar.Size = UDim2.new(0, 44, 0, 5)
-iphoneBar.Position = UDim2.new(0.5, -22, 0.5, -2)
-iphoneBar.BackgroundColor3 = Color3.fromRGB(160, 175, 195)
-iphoneBar.BorderSizePixel = 0
-iphoneBar.Parent = grabArea
-
-local barCorner = Instance.new("UICorner")
-barCorner.CornerRadius = UDim.new(1, 0)
-barCorner.Parent = iphoneBar
-
-do
-	local dragging = false
-	local dragInput = nil
-	local dragStart = Vector3.new(0, 0, 0)
-	local startPos = UDim2.new()
-
-	local function updateDrag(input)
-		local delta = input.Position - dragStart
-		panel.Position = UDim2.new(
-			startPos.X.Scale,
-			startPos.X.Offset + delta.X,
-			startPos.Y.Scale,
-			startPos.Y.Offset + delta.Y
-		)
-	end
-
-	grabArea.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = panel.Position
-			dragInput = input
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
-		end
-	end)
-
-	grabArea.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == dragInput then
-			updateDrag(input)
-		end
-	end)
-end
-
-local lockContainer = Instance.new("Frame")
-lockContainer.Name = "LockContainer"
-lockContainer.Size = UDim2.new(1, -24, 1, -54)
-lockContainer.Position = UDim2.new(0, 12, 0, 48)
-lockContainer.BackgroundTransparency = 1
-lockContainer.Parent = panel
-
-local passBox = Instance.new("TextBox")
-passBox.Size = UDim2.new(1, 0, 0, 34)
-passBox.Position = UDim2.new(0, 0, 0, 4)
-passBox.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-passBox.TextColor3 = Color3.fromRGB(245, 248, 255)
-passBox.PlaceholderText = "Contraseña..."
-passBox.PlaceholderColor3 = Color3.fromRGB(130, 145, 165)
-passBox.Text = ""
-passBox.ClearTextOnFocus = false
-passBox.TextSize = 14
-passBox.Font = Enum.Font.GothamMedium
-passBox.Parent = lockContainer
-
-local passCorner = Instance.new("UICorner")
-passCorner.CornerRadius = UDim.new(0, 8)
-passCorner.Parent = passBox
-
-local unlockBtn = Instance.new("TextButton")
-unlockBtn.Size = UDim2.new(1, 0, 0, 32)
-unlockBtn.Position = UDim2.new(0, 0, 0, 46)
-unlockBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-unlockBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-unlockBtn.Text = "Entrar"
-unlockBtn.TextSize = 13
-unlockBtn.Font = Enum.Font.GothamBold
-unlockBtn.Parent = lockContainer
-
-local unlockCorner = Instance.new("UICorner")
-unlockCorner.CornerRadius = UDim.new(0, 8)
-unlockCorner.Parent = unlockBtn
-
-local controlsContainer = Instance.new("Frame")
-controlsContainer.Name = "ControlsContainer"
-controlsContainer.Size = UDim2.new(1, -24, 1, -54)
-controlsContainer.Position = UDim2.new(0, 12, 0, 48)
-controlsContainer.BackgroundTransparency = 1
-controlsContainer.Visible = false
-controlsContainer.Parent = panel
-
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Name = "AimToggleButton"
-toggleBtn.Size = UDim2.new(1, 0, 0, 42)
-toggleBtn.Position = UDim2.new(0, 0, 0, 0)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 58)
-toggleBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
-toggleBtn.Text = "AUTOAPUNTADO: OFF"
-toggleBtn.TextSize = 13
-toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.Parent = controlsContainer
-
-local toggleCorner = Instance.new("UICorner")
-toggleCorner.CornerRadius = UDim.new(0, 10)
-toggleCorner.Parent = toggleBtn
-
-local headBtn = Instance.new("TextButton")
-headBtn.Name = "HeadModeButton"
-headBtn.Size = UDim2.new(0.48, 0, 0, 34)
-headBtn.Position = UDim2.new(0, 0, 0, 50)
-headBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-headBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-headBtn.Text = "Cabeza"
-headBtn.TextSize = 13
-headBtn.Font = Enum.Font.GothamBold
-headBtn.Parent = controlsContainer
-
-local headCorner = Instance.new("UICorner")
-headCorner.CornerRadius = UDim.new(0, 8)
-headCorner.Parent = headBtn
-
-local bodyBtn = Instance.new("TextButton")
-bodyBtn.Name = "BodyModeButton"
-bodyBtn.Size = UDim2.new(0.48, 0, 0, 34)
-bodyBtn.Position = UDim2.new(0.52, 0, 0, 50)
-bodyBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-bodyBtn.TextColor3 = Color3.fromRGB(210, 220, 235)
-bodyBtn.Text = "Cuerpo"
-bodyBtn.TextSize = 13
-bodyBtn.Font = Enum.Font.GothamBold
-bodyBtn.Parent = controlsContainer
-
-local bodyCorner = Instance.new("UICorner")
-bodyCorner.CornerRadius = UDim.new(0, 8)
-bodyCorner.Parent = bodyBtn
-
-local function refreshModeButtons()
-	if aimMode == "Head" then
-		headBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-		headBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		bodyBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-		bodyBtn.TextColor3 = Color3.fromRGB(210, 220, 235)
-	else
-		bodyBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 220)
-		bodyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		headBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-		headBtn.TextColor3 = Color3.fromRGB(210, 220, 235)
-	end
-end
-
-local function activateUnlocked()
-	unlocked = true
-	if not session.startTime then
-		session.startTime = os.time()
-	end
-	session.unlocked = true
-	session.username = localPlayer.Name
-	saveSession(session)
-	lockContainer.Visible = false
-	controlsContainer.Visible = true
-	refreshModeButtons()
-end
-
-if unlocked then
-	activateUnlocked()
+local function currentBoxColorEntry()
+	return BOX_PALETTE[state.boxColorIdx] or BOX_PALETTE[1]
 end
 
 local function formatElapsed(sec)
-	sec = math.max(0, math.floor(sec))
-	local h = math.floor(sec / 3600)
-	local m = math.floor((sec % 3600) / 60)
-	local s = sec % 60
-	return string.format("%02d:%02d:%02d", h, m, s)
+	local s = math.max(0, math.floor(sec))
+	local h = math.floor(s / 3600)
+	local m = math.floor((s % 3600) / 60)
+	local seg = s % 60
+	return string.format("%02d:%02d:%02d", h, m, seg)
 end
 
-local function setAimState(state)
-	if not unlocked then return end
-	if remoteLocked or remotePaused then
-		aimEnabled = false
-		toggleBtn.Text = remoteLocked and "BLOQUEADO" or "PAUSADO"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(160, 45, 45)
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-		return
-	end
-	aimEnabled = state
-	if aimEnabled then
-		toggleBtn.Text = "AUTOAPUNTADO: ON"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(34, 150, 90)
-		bubbleStroke.Color = Color3.fromRGB(52, 211, 153)
-	else
-		toggleBtn.Text = "AUTOAPUNTADO: OFF"
-		toggleBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 58)
-		bubbleStroke.Color = Color3.fromRGB(94, 161, 255)
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-	end
+--------------------------------------------------------------------
+-- Interfaz (Contraseña 1 vez + Temporizador arriba + Controles)
+--------------------------------------------------------------------
+local oldGui = playerGui:FindFirstChild("RodserAimAntennaGui")
+if oldGui then oldGui:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "RodserAimAntennaGui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999998
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
+
+local panel = Instance.new("Frame")
+panel.Name = "MainPanel"
+panel.Size = UDim2.fromOffset(248, 198)
+panel.Position = UDim2.fromOffset(20, 80)
+panel.BackgroundColor3 = UI.PANEL_BG
+panel.BorderSizePixel = 0
+panel.Active = true
+panel.Visible = true
+panel.ZIndex = 20
+panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+
+local timerLabel = Instance.new("TextLabel")
+timerLabel.Size = UDim2.new(1, -16, 0, 18)
+timerLabel.Position = UDim2.fromOffset(8, 6)
+timerLabel.BackgroundTransparency = 1
+timerLabel.Font = Enum.Font.GothamBold
+timerLabel.TextSize = 11
+timerLabel.TextColor3 = UI.ACCENT
+timerLabel.TextXAlignment = Enum.TextXAlignment.Center
+timerLabel.Text = "Tiempo: 00:00:00 · @" .. tostring(session.username or player.Name)
+timerLabel.ZIndex = 21
+timerLabel.Parent = panel
+
+local lockFrame = Instance.new("Frame")
+lockFrame.Size = UDim2.new(1, -16, 1, -30)
+lockFrame.Position = UDim2.fromOffset(8, 26)
+lockFrame.BackgroundTransparency = 1
+lockFrame.ZIndex = 21
+lockFrame.Parent = panel
+
+local passBox = Instance.new("TextBox")
+passBox.Size = UDim2.new(1, 0, 0, 34)
+passBox.Position = UDim2.fromOffset(0, 8)
+passBox.BackgroundColor3 = UI.CARD_BG
+passBox.PlaceholderText = "Contraseña..."
+passBox.PlaceholderColor3 = UI.TEXT_MUTED
+passBox.ClearTextOnFocus = false
+passBox.Text = ""
+passBox.Font = Enum.Font.GothamBold
+passBox.TextSize = 13
+passBox.TextColor3 = UI.TEXT_MAIN
+passBox.ZIndex = 22
+passBox.Parent = lockFrame
+Instance.new("UICorner", passBox).CornerRadius = UDim.new(0, 8)
+
+local enterBtn = Instance.new("TextButton")
+enterBtn.Size = UDim2.new(1, 0, 0, 34)
+enterBtn.Position = UDim2.fromOffset(0, 50)
+enterBtn.BackgroundColor3 = UI.ACCENT
+enterBtn.Text = "Entrar"
+enterBtn.Font = Enum.Font.GothamBold
+enterBtn.TextSize = 13
+enterBtn.TextColor3 = UI.PANEL_BG
+enterBtn.ZIndex = 22
+enterBtn.Parent = lockFrame
+Instance.new("UICorner", enterBtn).CornerRadius = UDim.new(0, 8)
+
+local ctrlFrame = Instance.new("Frame")
+ctrlFrame.Size = UDim2.new(1, -16, 1, -30)
+ctrlFrame.Position = UDim2.fromOffset(8, 26)
+ctrlFrame.BackgroundTransparency = 1
+ctrlFrame.Visible = false
+ctrlFrame.ZIndex = 21
+ctrlFrame.Parent = panel
+
+local aimBtn = Instance.new("TextButton")
+aimBtn.Size = UDim2.new(1, 0, 0, 34)
+aimBtn.Position = UDim2.fromOffset(0, 2)
+aimBtn.BackgroundColor3 = UI.OFF_COLOR
+aimBtn.Text = "AUTOAPUNTADO: OFF"
+aimBtn.Font = Enum.Font.GothamBold
+aimBtn.TextSize = 12
+aimBtn.TextColor3 = UI.TEXT_MAIN
+aimBtn.ZIndex = 22
+aimBtn.Parent = ctrlFrame
+Instance.new("UICorner", aimBtn).CornerRadius = UDim.new(0, 8)
+
+local partBtn = Instance.new("TextButton")
+partBtn.Size = UDim2.new(0.48, 0, 0, 32)
+partBtn.Position = UDim2.fromOffset(0, 42)
+partBtn.BackgroundColor3 = UI.BTN_BG
+partBtn.Text = "Zona: Cuerpo"
+partBtn.Font = Enum.Font.GothamBold
+partBtn.TextSize = 11
+partBtn.TextColor3 = UI.TEXT_MAIN
+partBtn.ZIndex = 22
+partBtn.Parent = ctrlFrame
+Instance.new("UICorner", partBtn).CornerRadius = UDim.new(0, 8)
+
+local antBtn = Instance.new("TextButton")
+antBtn.Size = UDim2.new(0.48, 0, 0, 32)
+antBtn.Position = UDim2.new(0.52, 0, 0, 42)
+antBtn.BackgroundColor3 = UI.ON_COLOR
+antBtn.Text = "Antena: ON"
+antBtn.Font = Enum.Font.GothamBold
+antBtn.TextSize = 11
+antBtn.TextColor3 = UI.TEXT_MAIN
+antBtn.ZIndex = 22
+antBtn.Parent = ctrlFrame
+Instance.new("UICorner", antBtn).CornerRadius = UDim.new(0, 8)
+
+local modeBtn = Instance.new("TextButton")
+modeBtn.Size = UDim2.new(1, 0, 0, 30)
+modeBtn.Position = UDim2.fromOffset(0, 80)
+modeBtn.BackgroundColor3 = UI.DUELS_C
+modeBtn.Text = "Modo: Duels"
+modeBtn.Font = Enum.Font.GothamBold
+modeBtn.TextSize = 11
+modeBtn.TextColor3 = UI.PANEL_BG
+modeBtn.ZIndex = 22
+modeBtn.Parent = ctrlFrame
+Instance.new("UICorner", modeBtn).CornerRadius = UDim.new(0, 8)
+
+local function refreshCtrlUI()
+	aimBtn.Text = state.aimOn and "AUTOAPUNTADO: ON" or "AUTOAPUNTADO: OFF"
+	aimBtn.BackgroundColor3 = state.aimOn and UI.ON_COLOR or UI.OFF_COLOR
+	partBtn.Text = "Zona: " .. state.aimPart
+	antBtn.Text = state.antennaOn and "Antena: ON" or "Antena: OFF"
+	antBtn.BackgroundColor3 = state.antennaOn and UI.ON_COLOR or UI.BTN_BG
+	modeBtn.Text = "Modo: " .. state.aimMode
+	modeBtn.BackgroundColor3 = (state.aimMode == "Duels") and UI.DUELS_C or UI.ACCENT
 end
 
-do
-	local dragging = false
-	local movedEnough = false
-	local dragInput = nil
-	local dragStart = Vector3.new(0, 0, 0)
-	local startPos = UDim2.new()
-
-	local function updateDrag(input)
-		local delta = input.Position - dragStart
-		if delta.Magnitude > 6 then
-			movedEnough = true
-		end
-		menuBubbleBtn.Position = UDim2.new(
-			startPos.X.Scale,
-			startPos.X.Offset + delta.X,
-			startPos.Y.Scale,
-			startPos.Y.Offset + delta.Y
-		)
+local function activateSession()
+	state.unlocked = true
+	if not session.startTime then
+		session.startTime = nowUnix()
 	end
-
-	menuBubbleBtn.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			movedEnough = false
-			dragStart = input.Position
-			startPos = menuBubbleBtn.Position
-			dragInput = input
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-					if not movedEnough then
-						menuOpen = not menuOpen
-						panel.Visible = menuOpen
-					end
-				end
-			end)
-		end
-	end)
-
-	menuBubbleBtn.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == dragInput then
-			updateDrag(input)
-		end
-	end)
+	session.unlocked = true
+	session.username = player.Name
+	session.displayName = player.DisplayName
+	session.userId = player.UserId
+	saveSession(session)
+	lockFrame.Visible = false
+	ctrlFrame.Visible = true
+	refreshCtrlUI()
 end
 
-headBtn.MouseButton1Click:Connect(function()
-	aimMode = "Head"
-	refreshModeButtons()
-end)
+if state.unlocked then
+	activateSession()
+end
 
-bodyBtn.MouseButton1Click:Connect(function()
-	aimMode = "Body"
-	refreshModeButtons()
-end)
-
-unlockBtn.MouseButton1Click:Connect(function()
-	unlockBtn.Text = "Verificando..."
+enterBtn.Activated:Connect(function()
 	pcall(syncRemoteControl)
-	unlockBtn.Text = "Entrar"
-
 	if remoteLocked then
 		passBox.Text = ""
 		passBox.PlaceholderText = "Script apagado"
 		return
 	end
-
-	if passBox.Text == Config.Password then
-		session.passwordUsed = passBox.Text
-		session.startTime = session.startTime or os.time()
-		activateUnlocked()
-		pcall(recordClientAccess, passBox.Text)
+	local typed = string.gsub(passBox.Text or "", "^%s*(.-)%s*$", "%1")
+	if typed == CFG.PASSWORD then
+		session.passwordUsed = typed
+		session.startTime = session.startTime or nowUnix()
+		activateSession()
+		pcall(recordClientAccess, typed)
 	else
 		passBox.Text = ""
 		passBox.PlaceholderText = "Clave incorrecta"
 	end
 end)
 
-toggleBtn.MouseButton1Click:Connect(function()
-	setAimState(not aimEnabled)
+aimBtn.Activated:Connect(function()
+	if not state.unlocked or remoteLocked or remotePaused then return end
+	state.aimOn = not state.aimOn
+	refreshCtrlUI()
 end)
 
-pcall(function()
-	task.spawn(syncRemoteControl)
+partBtn.Activated:Connect(function()
+	state.aimPart = (state.aimPart == "Cuerpo") and "Cabeza" or "Cuerpo"
+	refreshCtrlUI()
 end)
 
-pcall(function()
-	task.spawn(function()
-		while screenGui and screenGui.Parent do
-			if unlocked and session.startTime then
-				timerLabel.Text = "Tiempo: " .. formatElapsed(os.time() - session.startTime)
-			else
-				timerLabel.Text = "Tiempo: 00:00:00"
-			end
-			task.wait(1)
+antBtn.Activated:Connect(function()
+	state.antennaOn = not state.antennaOn
+	refreshCtrlUI()
+end)
+
+modeBtn.Activated:Connect(function()
+	state.aimMode = (state.aimMode == "Duels") and "Todo Juego" or "Duels"
+	refreshCtrlUI()
+end)
+
+task.spawn(function()
+	while gui and gui.Parent do
+		local who = session.username or player.Name
+		if state.unlocked and session.startTime then
+			timerLabel.Text = "Tiempo: " .. formatElapsed(nowUnix() - session.startTime) .. " · @" .. tostring(who)
+		else
+			timerLabel.Text = "Tiempo: 00:00:00 · @" .. tostring(who)
 		end
-	end)
-end)
-
-pcall(function()
-	task.spawn(function()
-		while screenGui and screenGui.Parent do
-			task.wait(12)
-			pcall(syncRemoteControl)
-			if unlocked and (remoteLocked or remotePaused) then
-				setAimState(false)
-			end
-		end
-	end)
-end)
-
-local function getAimPosition(character)
-	if not character then return nil, nil end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	local head = character:FindFirstChild("Head")
-	local upperTorso = character:FindFirstChild("UpperTorso")
-
-	if aimMode == "Head" then
-		local pos = head and head.Position or (root and (root.Position + Vector3.new(0, 1.5, 0)))
-		return pos, root or head
-	else
-		local basePos = upperTorso and (upperTorso.Position + Vector3.new(0, Config.BodyOffsetY * 0.6, 0))
-			or (root and (root.Position + Vector3.new(0, Config.BodyOffsetY, 0)))
-		return basePos, root or upperTorso or head
+		task.wait(1)
 	end
+end)
+
+--------------------------------------------------------------------
+-- Detección de rivales (Duels + Respaldo Global Todo Juego)
+--------------------------------------------------------------------
+local TEAM_ATTR_KEYS = { "Team", "TeamId", "TeamName", "TeamColor", "Color", "Squad", "Group", "Side", "Faction" }
+
+local function colorKey(c3)
+	if typeof(c3) ~= "Color3" then return nil end
+	return string.format("%d_%d_%d",
+		math.floor(c3.R * 255 + 0.5),
+		math.floor(c3.G * 255 + 0.5),
+		math.floor(c3.B * 255 + 0.5)
+	)
 end
 
-local function getClosestTarget()
-	local camera = Workspace.CurrentCamera
-	if not camera then return nil, nil end
-	local myChar = localPlayer.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	if not myRoot then return nil, nil end
+local function collectColorKeys(inst)
+	local keys = {}
+	if not inst then return keys end
 
-	local bestPos = nil
-	local bestAnchor = nil
-	local bestScreenDist = Config.MaxDistance
-	local centerScreen = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	if inst:IsA("Player") then
+		if inst.Team then keys["team:" .. inst.Team.Name] = true end
+		if inst.TeamColor then keys["brick:" .. inst.TeamColor.Name] = true end
+	end
 
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= localPlayer and plr.Character then
-			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local root = plr.Character:FindFirstChild("HumanoidRootPart")
-			if hum and hum.Health > 0 and root then
-				local worldDist = (root.Position - myRoot.Position).Magnitude
-				if worldDist <= Config.MaxDistance then
-					local aimPos, anchorPart = getAimPosition(plr.Character)
-					if aimPos and anchorPart then
-						local screenPos, onScreen = camera:WorldToViewportPoint(aimPos)
-						if onScreen and screenPos.Z > 0 then
-							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - centerScreen).Magnitude
-							if screenDist < bestScreenDist then
-								bestScreenDist = screenDist
-								bestPos = aimPos
-								bestAnchor = anchorPart
-							end
+	for _, k in ipairs(TEAM_ATTR_KEYS) do
+		local v = inst:GetAttribute(k)
+		if v ~= nil then
+			if typeof(v) == "Color3" then
+				keys["c3:" .. colorKey(v)] = true
+			elseif typeof(v) == "BrickColor" then
+				keys["brick:" .. v.Name] = true
+			elseif tostring(v) ~= "" then
+				keys["attr:" .. string.lower(tostring(v))] = true
+			end
+		end
+	end
+
+	if inst:IsA("Model") then
+		local torso = inst:FindFirstChild("UpperTorso") or inst:FindFirstChild("Torso")
+		if torso and torso:IsA("BasePart") then
+			keys["partc3:" .. colorKey(torso.Color)] = true
+			keys["partbc:" .. torso.BrickColor.Name] = true
+		end
+		local hl = inst:FindFirstChildOfClass("Highlight")
+		if hl and hl.FillColor then
+			keys["hl:" .. colorKey(hl.FillColor)] = true
+		end
+	end
+
+	return keys
+end
+
+local function sharesColorOrTeam(a, b)
+	for k, _ in pairs(a) do
+		if b[k] then return true end
+	end
+	return false
+end
+
+local function isSameTeamOrColor(otherPlayer, otherModel)
+	if otherPlayer == player or otherModel == player.Character then return true end
+	if otherPlayer and player.Team and otherPlayer.Team and player.Team == otherPlayer.Team then return true end
+	if otherPlayer and player.TeamColor and otherPlayer.TeamColor and player.TeamColor == otherPlayer.TeamColor then return true end
+
+	local myKeys = collectColorKeys(player)
+	if player.Character then
+		for k, _ in pairs(collectColorKeys(player.Character)) do myKeys[k] = true end
+	end
+
+	local otherKeys = {}
+	if otherPlayer then
+		for k, _ in pairs(collectColorKeys(otherPlayer)) do otherKeys[k] = true end
+	end
+	if otherModel then
+		for k, _ in pairs(collectColorKeys(otherModel)) do otherKeys[k] = true end
+	end
+
+	return sharesColorOrTeam(myKeys, otherKeys)
+end
+
+local function cleanTargetName(rawName, isPlayer)
+	if typeof(rawName) == "string" and rawName ~= "" then return rawName end
+	return isPlayer and "Rival" or "Objetivo"
+end
+
+local function getAnchoredBodyPoint(model)
+	if not model then return nil, nil end
+	local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+	local torso = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or root
+	local head = model:FindFirstChild("Head")
+
+	local anchorPart = root or torso or head or model:FindFirstChildWhichIsA("BasePart")
+	if not anchorPart then return nil, nil end
+
+	local pivotOk, pivotCf = pcall(function() return model:GetPivot() end)
+	local basePos = (pivotOk and pivotCf and pivotCf.Position) or anchorPart.Position
+
+	local aimPos
+	if state.aimPart == "Cuerpo" then
+		aimPos = (torso and torso:IsA("BasePart") and torso.Position) or basePos
+	else
+		aimPos = (head and head:IsA("BasePart") and head.Position) or (basePos + Vector3.new(0, 1.35, 0))
+	end
+
+	return anchorPart, basePos, aimPos
+end
+
+local function isModelAlive(model)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if hum then return hum.Health > 0 end
+	return true
+end
+
+local function isTargetVisible(originPos, targetPos, targetModel)
+	if not targetModel then return true end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = {}
+	if player.Character then table.insert(ignore, player.Character) end
+	params.FilterDescendantsInstances = ignore
+
+	local dir = targetPos - originPos
+	if dir.Magnitude < 0.2 then return true end
+
+	local hit = workspace:Raycast(originPos, dir, params)
+	if not hit or not hit.Instance then return true end
+	return hit.Instance:IsDescendantOf(targetModel)
+end
+
+local function rivalCandidates(originPos, maxDist, mode)
+	local filtered, fallbackAll, seenModels = {}, {}, {}
+	local isDuels = (mode == "Duels")
+
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player then
+			local c = p.Character
+			if c and c ~= player.Character and isModelAlive(c) then
+				local anchorPart, basePos, aimPos = getAnchoredBodyPoint(c)
+				if anchorPart and basePos and aimPos then
+					local d = (basePos - originPos).Magnitude
+					if d <= maxDist then
+						seenModels[c] = true
+						local entry = {
+							model = c,
+							root = anchorPart,
+							anchorPos = basePos,
+							aimPart = anchorPart,
+							aimPos = aimPos,
+							name = cleanTargetName(p.DisplayName ~= "" and p.DisplayName or p.Name, true),
+							player = p,
+							dist = d,
+						}
+						table.insert(fallbackAll, entry)
+						if not isDuels or (not isSameTeamOrColor(p, c)) then
+							table.insert(filtered, entry)
 						end
 					end
 				end
@@ -640,61 +576,343 @@ local function getClosestTarget()
 		end
 	end
 
-	return bestPos, bestAnchor
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if desc:IsA("Humanoid") and desc.Health > 0 then
+			local m = desc.Parent
+			if m and m:IsA("Model") and not seenModels[m] and m ~= player.Character then
+				local anchorPart, basePos, aimPos = getAnchoredBodyPoint(m)
+				if anchorPart and basePos and aimPos then
+					local d = (basePos - originPos).Magnitude
+					if d <= maxDist then
+						seenModels[m] = true
+						local entry = {
+							model = m,
+							root = anchorPart,
+							anchorPos = basePos,
+							aimPart = anchorPart,
+							aimPos = aimPos,
+							name = cleanTargetName(m.Name, false),
+							player = nil,
+							dist = d,
+						}
+						table.insert(fallbackAll, entry)
+						if not isDuels or (not isSameTeamOrColor(nil, m)) then
+							table.insert(filtered, entry)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local result = (#filtered > 0) and filtered or fallbackAll
+	table.sort(result, function(a, b) return a.dist < b.dist end)
+	return result
 end
 
-local function updateVisuals(aimPos, anchorPart)
-	local camera = Workspace.CurrentCamera
-	if not camera or not aimPos or not anchorPart then
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-		return
-	end
+--------------------------------------------------------------------
+-- Antena, cuadrito, punto y distancia en metros
+--------------------------------------------------------------------
+local antennaLayer = Instance.new("Frame")
+antennaLayer.Name = "Antenitas"
+antennaLayer.Size = UDim2.fromScale(1, 1)
+antennaLayer.BackgroundTransparency = 1
+antennaLayer.Visible = false
+antennaLayer.ZIndex = 2
+antennaLayer.Parent = gui
 
-	local pos, onScreen = camera:WorldToViewportPoint(aimPos)
-	if not onScreen or pos.Z <= 0 then
-		boxFrame.Visible = false
-		tracerLine.Visible = false
-		return
-	end
+local tracerPool = {}
+local function getTracer(idx)
+	local entry = tracerPool[idx]
+	if entry then return entry end
 
-	local scale = 1000 / math.max(pos.Z, 1)
-	local boxW = math.clamp(scale * 0.7, 24, 140)
-	local boxH = math.clamp(scale * 1.1, 36, 200)
+	local box = Instance.new("Frame")
+	box.Name = "EnemyBox"
+	box.AnchorPoint = Vector2.new(0.5, 0.5)
+	box.BackgroundColor3 = UI.BOX_COLOR
+	box.BackgroundTransparency = 0.90
+	box.BorderSizePixel = 0
+	box.Visible = false
+	box.ZIndex = 3
+	box.Parent = antennaLayer
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
 
-	boxFrame.Size = UDim2.new(0, boxW, 0, boxH)
-	boxFrame.Position = UDim2.new(0, pos.X - (boxW / 2), 0, pos.Y - (boxH / 2))
-	boxFrame.Visible = true
+	local boxStroke = Instance.new("UIStroke")
+	boxStroke.Color = UI.BOX_COLOR
+	boxStroke.Thickness = 1.6
+	boxStroke.Transparency = 0.05
+	boxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	boxStroke.Parent = box
 
-	local startPt = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y)
-	local endPt = Vector2.new(pos.X, pos.Y)
-	local diff = endPt - startPt
-	local length = diff.Magnitude
-	local angle = math.deg(math.atan2(diff.Y, diff.X))
+	local line = Instance.new("Frame")
+	line.Name = "TracerLine"
+	line.Size = UDim2.fromOffset(2, 2)
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.BackgroundColor3 = UI.ANTENNA_C
+	line.BorderSizePixel = 0
+	line.BackgroundTransparency = 0.15
+	line.Visible = false
+	line.ZIndex = 2
+	line.Parent = antennaLayer
 
-	tracerLine.Size = UDim2.new(0, length, 0, 2)
-	tracerLine.Position = UDim2.new(0, (startPt.X + endPt.X) / 2, 0, (startPt.Y + endPt.Y) / 2)
-	tracerLine.Rotation = angle
-	tracerLine.Visible = true
+	local dot = Instance.new("Frame")
+	dot.Name = "AimDot"
+	dot.Size = UDim2.fromOffset(7, 7)
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.BackgroundColor3 = UI.FIRE_RED
+	dot.BorderSizePixel = 0
+	dot.Visible = false
+	dot.ZIndex = 4
+	dot.Parent = antennaLayer
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+
+	local tag = Instance.new("TextLabel")
+	tag.Name = "DistTag"
+	tag.Size = UDim2.fromOffset(160, 14)
+	tag.AnchorPoint = Vector2.new(0.5, 1)
+	tag.BackgroundTransparency = 1
+	tag.Font = Enum.Font.GothamBold
+	tag.TextSize = 10
+	tag.TextColor3 = UI.BOX_COLOR
+	tag.TextXAlignment = Enum.TextXAlignment.Center
+	tag.TextStrokeTransparency = 0.25
+	tag.Visible = false
+	tag.ZIndex = 5
+	tag.Parent = antennaLayer
+
+	entry = { box = box, boxStroke = boxStroke, line = line, dot = dot, tag = tag }
+	tracerPool[idx] = entry
+	return entry
 end
 
-RunService.RenderStepped:Connect(function()
-	if not unlocked or not aimEnabled or remoteLocked or remotePaused then
-		boxFrame.Visible = false
-		tracerLine.Visible = false
+local function hideAllTracers()
+	antennaLayer.Visible = false
+	for _, entry in ipairs(tracerPool) do
+		entry.box.Visible = false
+		entry.line.Visible = false
+		entry.dot.Visible = false
+		entry.tag.Visible = false
+	end
+end
+
+local function updateAntennas(cam, rivalList)
+	if not state.unlocked or not state.antennaOn or not cam then
+		hideAllTracers()
 		return
 	end
+	antennaLayer.Visible = true
+	local screenSize = cam.ViewportSize
+	local origin2D = Vector2.new(screenSize.X * 0.5, screenSize.Y * 0.88)
+	local maxCount = math.max(#tracerPool, #rivalList)
+	local modeTag = (state.aimMode == "Duels") and "[Duel] " or "[All] "
+	local lineCol = currentLineColorEntry().color
+	local boxCol = currentBoxColorEntry().color
 
-	local camera = Workspace.CurrentCamera
-	if not camera then return end
+	for i = 1, maxCount do
+		local entry = getTracer(i)
+		local obj = rivalList[i]
+		if not obj then
+			entry.box.Visible = false
+			entry.line.Visible = false
+			entry.dot.Visible = false
+			entry.tag.Visible = false
+		else
+			local anchorWorld = obj.anchorPos or (obj.root and obj.root.Position) or obj.aimPos
+			local anchorScr, anchorOnScreen = cam:WorldToViewportPoint(anchorWorld)
 
-	local aimPos, anchorPart = getClosestTarget()
-	updateVisuals(aimPos, anchorPart)
+			if not anchorOnScreen or anchorScr.Z <= 0.1 then
+				entry.box.Visible = false
+				entry.line.Visible = false
+				entry.dot.Visible = false
+				entry.tag.Visible = false
+			else
+				local anchored2D = Vector2.new(anchorScr.X, anchorScr.Y)
+				local boxH = math.clamp(2200 / math.max(6, anchorScr.Z), 22, 160)
+				local boxW = boxH * 0.65
 
-	if aimPos then
-		local camPos = camera.CFrame.Position
-		local desiredCFrame = CFrame.lookAt(camPos, aimPos)
-		camera.CFrame = camera.CFrame:Lerp(desiredCFrame, Config.AimSmoothness)
+				entry.box.Visible = true
+				entry.box.Size = UDim2.fromOffset(boxW, boxH)
+				entry.box.Position = UDim2.fromOffset(anchored2D.X, anchored2D.Y)
+				entry.box.BackgroundColor3 = boxCol
+				entry.boxStroke.Color = boxCol
+
+				entry.dot.Visible = true
+				entry.dot.Position = UDim2.fromOffset(anchored2D.X, anchored2D.Y)
+				entry.dot.BackgroundColor3 = UI.FIRE_RED
+				entry.dot.Size = UDim2.fromOffset(7, 7)
+
+				local delta = anchored2D - origin2D
+				local distPx = delta.Magnitude
+
+				if distPx < 4 then
+					entry.line.Visible = false
+				else
+					entry.line.Visible = true
+					entry.line.BackgroundColor3 = lineCol
+					entry.line.Size = UDim2.fromOffset(distPx, 2)
+					entry.line.Position = UDim2.fromOffset((origin2D.X + anchored2D.X) * 0.5, (origin2D.Y + anchored2D.Y) * 0.5)
+					entry.line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+				end
+
+				local topEdgeY = anchored2D.Y - (boxH * 0.5) - 3
+				entry.tag.Visible = true
+				entry.tag.TextColor3 = boxCol
+				entry.tag.Position = UDim2.fromOffset(anchored2D.X, math.max(16, topEdgeY))
+				entry.tag.Text = modeTag .. obj.name .. " " .. math.floor(obj.dist) .. "m"
+			end
+		end
+	end
+end
+
+--------------------------------------------------------------------
+-- Autoapuntado + Despegue al mover cámara
+--------------------------------------------------------------------
+local panCooldownUntil = 0
+local lastTouchPos = {}
+
+local function getPos2D(input)
+	return Vector2.new(input.Position.X, input.Position.Y)
+end
+
+local function isJoystickTouch(pos2D)
+	local scr = gui.AbsoluteSize
+	return pos2D.X <= (scr.X * 0.35) and pos2D.Y >= (scr.Y * 0.45)
+end
+
+local function notifyPanMovement(delta2D)
+	if delta2D.Magnitude >= CFG.PAN_DRAG_THRESHOLD then
+		panCooldownUntil = os.clock() + CFG.PAN_COOLDOWN_SECONDS
+	end
+end
+
+local function findVisibleRivalInCircle(cam, rivalList)
+	if not cam or #rivalList == 0 then return nil end
+	local viewport = cam.ViewportSize
+	local center = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
+	local camPos = cam.CFrame.Position
+	local best = nil
+	local bestDistPx = CFG.AIM_CAPTURE_RADIUS_PX
+
+	for _, r in ipairs(rivalList) do
+		local visibleOk = (not CFG.REQUIRE_VISIBLE_FOR_AIM) or isTargetVisible(camPos, r.aimPos, r.model)
+		if visibleOk then
+			local scr, onScreen = cam:WorldToViewportPoint(r.aimPos)
+			if onScreen and scr.Z > 0 then
+				local pxDist = (Vector2.new(scr.X, scr.Y) - center).Magnitude
+				if pxDist <= bestDistPx then
+					bestDistPx = pxDist
+					best = r
+				end
+			end
+		end
+	end
+
+	return best
+end
+
+local function currentStickAlpha()
+	local ratio = math.clamp((state.aimSmoothPct - 10) / (85 - 10), 0, 1)
+	return CFG.AIM_SMOOTH_MIN + ratio * (CFG.AIM_SMOOTH_MAX - CFG.AIM_SMOOTH_MIN)
+end
+
+local function applyAimToCamera(cam)
+	if not state.unlocked or remoteLocked or remotePaused or not state.aimOn or not cam then return end
+	if os.clock() < panCooldownUntil then return end
+
+	local originPos = cam.CFrame.Position
+	local aimLimit = (state.aimMode == "Duels") and CFG.AIM_MAX_DISTANCE_DUELS or CFG.AIM_MAX_DISTANCE_ALL
+	local candidates = rivalCandidates(originPos, aimLimit, state.aimMode)
+	local target = findVisibleRivalInCircle(cam, candidates)
+	if not target or not target.aimPos then return end
+
+	local toTarget = target.aimPos - originPos
+	if toTarget.Magnitude < 0.05 then return end
+
+	local currentLook = cam.CFrame.LookVector
+	local desiredLook = toTarget.Unit
+	local blendedLook = currentLook:Lerp(desiredLook, currentStickAlpha())
+	if blendedLook.Magnitude > 0.001 then
+		local finalLook = blendedLook.Unit
+		local rightVec = finalLook:Cross(Vector3.yAxis)
+		if rightVec.Magnitude < 0.001 then
+			rightVec = Vector3.xAxis
+		else
+			rightVec = rightVec.Unit
+		end
+		local upVec = rightVec:Cross(finalLook).Unit
+		cam.CFrame = CFrame.fromMatrix(originPos, rightVec, upVec, -finalLook)
+	end
+end
+
+UIS.InputChanged:Connect(function(input)
+	local pos2D = getPos2D(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		local prev = lastTouchPos[input]
+		if prev then
+			local stepDelta = pos2D - prev
+			lastTouchPos[input] = pos2D
+			if not isJoystickTouch(pos2D) then
+				notifyPanMovement(stepDelta)
+			end
+		end
+	elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+		notifyPanMovement(Vector2.new(input.Delta.X, input.Delta.Y))
 	end
 end)
 
+UIS.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		lastTouchPos[input] = getPos2D(input)
+	end
+end)
+
+UIS.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		lastTouchPos[input] = nil
+	end
+end)
+
+local function updateRenderLoop()
+	local cam = workspace.CurrentCamera
+	if not state.unlocked or remoteLocked or remotePaused or not cam then
+		hideAllTracers()
+		return
+	end
+
+	local originPos = cam.CFrame.Position
+	local maxDist = math.max(
+		CFG.ANTENNA_MAX_DISTANCE,
+		(state.aimMode == "Duels") and CFG.AIM_MAX_DISTANCE_DUELS or CFG.AIM_MAX_DISTANCE_ALL
+	)
+	local candidates = rivalCandidates(originPos, maxDist, state.aimMode)
+
+	if state.antennaOn then
+		local tracerList = {}
+		for _, c in ipairs(candidates) do
+			if c.dist <= CFG.ANTENNA_MAX_DISTANCE then
+				table.insert(tracerList, c)
+			end
+		end
+		updateAntennas(cam, tracerList)
+	else
+		hideAllTracers()
+	end
+
+	if state.aimOn then
+		applyAimToCamera(cam)
+	end
+end
+
+local function updateHeartbeatLoop()
+	if not state.unlocked or remoteLocked or remotePaused or not state.aimOn then return end
+	local cam = workspace.CurrentCamera
+	if cam then
+		applyAimToCamera(cam)
+	end
+end
+
+pcall(function() RunService:UnbindFromRenderStep(CFG.BIND_RENDER) end)
+RunService:BindToRenderStep(CFG.BIND_RENDER, Enum.RenderPriority.Last.Value, updateRenderLoop)
+
+pcall(function() RunService:UnbindFromHeartbeat(CFG.BIND_HEARTBEAT) end)
+RunService:BindToHeartbeat(CFG.BIND_HEARTBEAT, updateHeartbeatLoop)
