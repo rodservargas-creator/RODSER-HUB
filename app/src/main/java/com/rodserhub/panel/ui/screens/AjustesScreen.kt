@@ -3,6 +3,7 @@ package com.rodserhub.panel.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.util.Base64
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -19,27 +20,21 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.LockReset
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,7 +49,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,13 +61,12 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-// Paleta oscura estilo panel RODSER HUB
-val HubBgDeep = Color(0xFF070A10)
-val HubSurfaceCard = Color(0xFF0F141E)
-val HubSurfaceElevated = Color(0xFF171E2C)
-val HubBorderSubtle = Color(0xFF253046)
+// Paleta oscura personalizada RODSER HUB
+val HubBgDeep = Color(0xFF06080D)
+val HubSurfaceCard = Color(0xFF0E121B)
+val HubSurfaceElevated = Color(0xFF151B28)
+val HubBorderSubtle = Color(0xFF232C3F)
 val HubAccentCyan = Color(0xFF00E5FF)
-val HubAccentBlue = Color(0xFF38BDF8)
 val HubAccentPurple = Color(0xFF8B5CF6)
 val HubAccentGreen = Color(0xFF10B981)
 val HubAccentRed = Color(0xFFEF4444)
@@ -114,10 +107,8 @@ private const val KEY_VERIFIED_LOGIN = "github_verified_login"
 
 private const val KEY_PUBLIC_PASS = "public_password"
 private const val KEY_ADMIN_PASS = "admin_password"
-private const val KEY_SELECTED_SCRIPT = "selected_script"
 private const val KEY_DURATION_HOURS = "duration_hours"
 private const val KEY_LOCKED_GLOBAL = "locked_global"
-private const val KEY_PAUSED_GLOBAL = "paused_global"
 private const val KEY_FORCE_UPDATE = "force_update"
 private const val KEY_MIN_VERSION = "min_version"
 private const val KEY_STATUS_MESSAGE = "status_message"
@@ -127,13 +118,6 @@ private const val KEY_CONTROL_FILE = "control_file"
 private const val KEY_ONLINE_WINDOW_SEC = "online_window_sec"
 private const val KEY_HEARTBEAT_INTERVAL_SEC = "heartbeat_interval_sec"
 
-val SCRIPTS_DISPONIBLES = listOf(
-    "Duels.lua",
-    "DueloDeAsesinos.lua",
-    "TorreDeHuevos.lua",
-    "GlobalLoader.lua"
-)
-
 data class AjustesConfig(
     val githubOwner: String = "rodservargas-creator",
     val githubRepo: String = "RODSER-HUB",
@@ -142,12 +126,10 @@ data class AjustesConfig(
     val githubToken: String = "",
     val isVerified: Boolean = false,
     val verifiedLogin: String = "",
-    val publicPassword: String = "Japon505",
+    val publicPassword: String = "RODSER-24H",
     val adminPassword: String = "ADMIN-RODSER",
-    val selectedScript: String = "Duels.lua",
     val durationHours: Int = 24,
     val lockedGlobal: Boolean = false,
-    val pausedGlobal: Boolean = false,
     val forceUpdate: Boolean = false,
     val minVersion: String = "1.0.0",
     val statusMessage: String = "Sistema operativo",
@@ -193,44 +175,11 @@ fun normalizarCarpeta(carpeta: String): String {
     return if (limpia.isEmpty()) "script/global" else limpia
 }
 
-fun normalizarNombreScript(nombreArchivo: String): String {
-    val limpio = nombreArchivo.trim().trim('/')
-    if (limpio.isEmpty()) return "Duels.lua"
-    return if (limpio.endsWith(".lua", ignoreCase = true)) limpio else "$limpio.lua"
-}
-
 fun construirRutaArchivo(carpeta: String, nombreArchivo: String): String {
     val base = normalizarCarpeta(carpeta)
     val limpio = nombreArchivo.trim().trim('/')
     val conExtension = if (limpio.contains('.')) limpio else "$limpio.lua"
     return "$base/$conExtension"
-}
-
-fun construirUrlRawScript(config: AjustesConfig, nombreScript: String): String {
-    val ruta = construirRutaArchivo(config.scriptFolder, normalizarNombreScript(nombreScript))
-    return "https://raw.githubusercontent.com/${config.githubOwner.trim()}/${config.githubRepo.trim()}/${config.githubBranch.trim()}/$ruta"
-}
-
-fun construirComandoLoader(config: AjustesConfig, nombreScript: String): String {
-    val rawUrl = construirUrlRawScript(config, nombreScript)
-    return "loadstring(game:HttpGet(\"$rawUrl\"))()"
-}
-
-fun construirPaqueteCompartible(
-    config: AjustesConfig,
-    nombreScript: String,
-    passwordPublica: String
-): String {
-    val scriptLimpio = normalizarNombreScript(nombreScript)
-    val claveLimpia = passwordPublica.trim()
-    val urlRaw = construirUrlRawScript(config, scriptLimpio)
-    val loaderCmd = construirComandoLoader(config, scriptLimpio)
-    return buildString {
-        appendLine("RODSER HUB • $scriptLimpio")
-        appendLine("Contraseña: $claveLimpia")
-        appendLine("Comando: $loaderCmd")
-        append("Link GitHub: $urlRaw")
-    }
 }
 
 fun cargarAjustesGuardados(context: Context): AjustesConfig {
@@ -245,12 +194,10 @@ fun cargarAjustesGuardados(context: Context): AjustesConfig {
         githubToken = tokenGuardado,
         isVerified = verificadoGuardado,
         verifiedLogin = prefs.getString(KEY_VERIFIED_LOGIN, "") ?: "",
-        publicPassword = prefs.getString(KEY_PUBLIC_PASS, "Japon505") ?: "Japon505",
+        publicPassword = prefs.getString(KEY_PUBLIC_PASS, "RODSER-24H") ?: "RODSER-24H",
         adminPassword = prefs.getString(KEY_ADMIN_PASS, "ADMIN-RODSER") ?: "ADMIN-RODSER",
-        selectedScript = normalizarNombreScript(prefs.getString(KEY_SELECTED_SCRIPT, "Duels.lua") ?: "Duels.lua"),
         durationHours = prefs.getInt(KEY_DURATION_HOURS, 24).coerceIn(1, 720),
         lockedGlobal = prefs.getBoolean(KEY_LOCKED_GLOBAL, false),
-        pausedGlobal = prefs.getBoolean(KEY_PAUSED_GLOBAL, false),
         forceUpdate = prefs.getBoolean(KEY_FORCE_UPDATE, false),
         minVersion = prefs.getString(KEY_MIN_VERSION, "1.0.0") ?: "1.0.0",
         statusMessage = prefs.getString(KEY_STATUS_MESSAGE, "Sistema operativo") ?: "Sistema operativo",
@@ -272,12 +219,10 @@ fun guardarAjustesEnDisco(context: Context, config: AjustesConfig) {
         .putString(KEY_TOKEN, config.githubToken.trim())
         .putBoolean(KEY_VERIFIED, config.isVerified && config.githubToken.trim().isNotEmpty())
         .putString(KEY_VERIFIED_LOGIN, config.verifiedLogin.trim())
-        .putString(KEY_PUBLIC_PASS, config.publicPassword.trim().ifEmpty { "Japon505" })
+        .putString(KEY_PUBLIC_PASS, config.publicPassword.trim().ifEmpty { "RODSER-24H" })
         .putString(KEY_ADMIN_PASS, config.adminPassword.trim().ifEmpty { "ADMIN-RODSER" })
-        .putString(KEY_SELECTED_SCRIPT, normalizarNombreScript(config.selectedScript))
         .putInt(KEY_DURATION_HOURS, config.durationHours.coerceIn(1, 720))
         .putBoolean(KEY_LOCKED_GLOBAL, config.lockedGlobal)
-        .putBoolean(KEY_PAUSED_GLOBAL, config.pausedGlobal)
         .putBoolean(KEY_FORCE_UPDATE, config.forceUpdate)
         .putString(KEY_MIN_VERSION, config.minVersion.trim().ifEmpty { "1.0.0" })
         .putString(KEY_STATUS_MESSAGE, config.statusMessage.trim())
@@ -297,21 +242,13 @@ fun construirControlJson(config: AjustesConfig): String {
         .filter { it.isNotEmpty() }
         .forEach { revokedArray.put(it) }
 
-    val scriptSeleccionado = normalizarNombreScript(config.selectedScript)
-    val urlRaw = construirUrlRawScript(config, scriptSeleccionado)
-    val loaderCmd = construirComandoLoader(config, scriptSeleccionado)
-
     val obj = JSONObject().apply {
         put("hub", "RODSER-HUB")
         put("locked", config.lockedGlobal)
-        put("paused", config.pausedGlobal)
         put("force_update", config.forceUpdate)
         put("min_version", config.minVersion.trim().ifEmpty { "1.0.0" })
         put("status_message", config.statusMessage.trim())
         put("public_key", config.publicPassword.trim())
-        put("active_script", scriptSeleccionado)
-        put("script_raw_url", urlRaw)
-        put("loader_command", loaderCmd)
         put("duration_hours", config.durationHours.coerceIn(1, 720))
         put("rotate_invalidates_old", config.rotateInvalidatesOld)
         put("online_window_sec", config.onlineWindowSec.coerceIn(15, 600))
@@ -332,10 +269,52 @@ fun formatearRestante(remainingMs: Long): String {
     return "${hours}h ${minutes}m"
 }
 
-private fun copiarAlPortapapeles(context: Context, etiqueta: String, texto: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText(etiqueta, texto))
-    Toast.makeText(context, "Copiado: $etiqueta", Toast.LENGTH_SHORT).show()
+fun construirRawUrlScriptGitHub(config: AjustesConfig, nombreScript: String): String {
+    val owner = config.githubOwner.trim()
+    val repo = config.githubRepo.trim()
+    val branch = config.githubBranch.trim().ifEmpty { "main" }
+    val carpeta = normalizarCarpeta(config.scriptFolder)
+    val archivoLimpio = nombreScript.trim().trim('/').let {
+        if (it.isEmpty()) "Duels.lua"
+        else if (it.endsWith(".lua", ignoreCase = true)) it
+        else "$it.lua"
+    }
+    return if (carpeta.isEmpty()) {
+        "https://raw.githubusercontent.com/$owner/$repo/$branch/$archivoLimpio"
+    } else {
+        "https://raw.githubusercontent.com/$owner/$repo/$branch/$carpeta/$archivoLimpio"
+    }
+}
+
+fun construirComandoLoadstring(config: AjustesConfig, nombreScript: String): String {
+    val rawUrl = construirRawUrlScriptGitHub(config, nombreScript)
+    return "loadstring(game:HttpGet(\"$rawUrl\"))()"
+}
+
+fun construirPaqueteCompartir(config: AjustesConfig, nombreScript: String): String {
+    val clave = config.publicPassword.trim().ifEmpty { "RODSER-24H" }
+    val comando = construirComandoLoadstring(config, nombreScript)
+    return """
+        |RODSER HUB (${config.durationHours}h)
+        |Contrasena: $clave
+        |Script:
+        |$comando
+    """.trimMargin()
+}
+
+fun copiarAlPortapapeles(context: Context, etiqueta: String, texto: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(etiqueta, texto))
+    Toast.makeText(context, "$etiqueta copiado", Toast.LENGTH_SHORT).show()
+}
+
+fun compartirTextoExterno(context: Context, texto: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, texto)
+    }
+    val chooser = Intent.createChooser(sendIntent, "Compartir script y contrasena")
+    context.startActivity(chooser)
 }
 
 @Composable
@@ -347,6 +326,8 @@ fun RodserHubApp(
     var currentConfig by remember {
         mutableStateOf(configInicial ?: cargarAjustesGuardados(context))
     }
+    // Si ya estaba guardado y verificado previamente, entra directo al panel negro principal.
+    // Si falta token o aún no se verifica, abre primero la pantalla inicial de vinculación.
     var mostrarPantallaInicialSetup by remember {
         mutableStateOf(!(currentConfig.isVerified && currentConfig.githubToken.isNotBlank()))
     }
@@ -407,13 +388,13 @@ private fun HubDarkCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = HubSurfaceCard,
         border = BorderStroke(1.dp, accentBorder)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
     }
@@ -447,15 +428,16 @@ private fun SetupVinculacionScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0A101E), HubBgDeep, Color(0xFF04060A))
+                    colors = listOf(Color(0xFF0A0F1D), HubBgDeep, Color(0xFF04060A))
                 )
             )
             .verticalScroll(scrollState)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
+        // Encabezado estilo RODSER HUB
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -464,18 +446,18 @@ private fun SetupVinculacionScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             Brush.linearGradient(listOf(HubAccentCyan, HubAccentPurple))
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Bolt,
+                        imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
                         tint = Color.Black,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -483,14 +465,15 @@ private fun SetupVinculacionScreen(
                     Text(
                         text = "RODSER HUB",
                         color = HubTextPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp
                     )
                     Text(
-                        text = "Inicio de Sesión • Token GitHub",
+                        text = "Vinculacion Inicial con GitHub",
                         color = HubAccentCyan,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -501,23 +484,23 @@ private fun SetupVinculacionScreen(
                     border = BorderStroke(1.dp, HubBorderSubtle),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = HubTextPrimary)
                 ) {
-                    Text("Volver", fontSize = 12.sp)
+                    Text("Volver al Hub")
                 }
             }
         }
 
         HubDarkCard(accentBorder = HubAccentCyan.copy(alpha = 0.45f)) {
             Text(
-                text = "Conectar cuenta de GitHub",
+                text = "Paso unico de activacion",
                 color = HubTextPrimary,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = 16.sp
             )
             Text(
-                text = "Ingresa tu token de GitHub para publicar scripts, actualizar contraseñas personalizadas, gestionar el Kill Switch y revisar sesiones.",
+                text = "Toda la configuracion base ya viene lista por defecto. Solo pega tu GitHub Personal Access Token (con permiso Contents: Read & write) para verificar la conexion y desbloquear el panel principal.",
                 color = HubTextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
+                fontSize = 13.sp,
+                lineHeight = 18.sp
             )
 
             OutlinedTextField(
@@ -529,33 +512,40 @@ private fun SetupVinculacionScreen(
                 leadingIcon = {
                     Icon(Icons.Rounded.Key, contentDescription = null, tint = HubAccentCyan)
                 },
-                label = { Text("GitHub Personal Access Token") },
+                label = { Text("GitHub Access Token (ghp_... o github_pat_...)") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 colors = darkFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
 
+            // Resumen de configuración predeterminada ya lista
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = HubSurfaceElevated,
                 border = BorderStroke(1.dp, HubBorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Text(
+                        text = "Configuracion predeterminada lista:",
+                        color = HubAccentCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Text(
                         text = "Repositorio: ${owner.ifBlank { "rodservargas-creator" }}/${repo.ifBlank { "RODSER-HUB" }} ($branch)",
                         color = HubTextPrimary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = "Carpeta: ${normalizarCarpeta(folder)} • Ciclo: ${configActual.durationHours}h",
+                        text = "Carpeta global: ${normalizarCarpeta(folder)} | Ciclo: ${configActual.durationHours}h",
                         color = HubTextSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -566,9 +556,9 @@ private fun SetupVinculacionScreen(
                 contentPadding = PaddingValues(0.dp)
             ) {
                 Text(
-                    text = if (mostrarAvanzado) "Ocultar ajustes avanzados" else "Editar usuario / repo / rama / carpeta",
+                    text = if (mostrarAvanzado) "Ocultar parametros del repositorio" else "Editar usuario / repo / rama / carpeta (opcional)",
                     color = HubAccentPurple,
-                    fontSize = 12.sp
+                    fontSize = 13.sp
                 )
             }
 
@@ -630,7 +620,7 @@ private fun SetupVinculacionScreen(
 
                     verificando = true
                     esError = false
-                    mensajeEstado = "Verificando conexión con GitHub..."
+                    mensajeEstado = "Verificando token, repositorio y permisos..."
 
                     scope.launch {
                         val check = verificarConexionCompletaGitHub(
@@ -652,7 +642,7 @@ private fun SetupVinculacionScreen(
                             )
                             Toast.makeText(
                                 context,
-                                "Conectado como ${check.login}",
+                                "Vinculado correctamente (${check.login})",
                                 Toast.LENGTH_SHORT
                             ).show()
                             onConfigVerificadaYGuardada(verificada)
@@ -666,23 +656,23 @@ private fun SetupVinculacionScreen(
                     containerColor = HubAccentCyan,
                     contentColor = Color(0xFF04131A)
                 ),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(52.dp)
             ) {
                 if (verificando) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                         color = Color(0xFF04131A),
-                        strokeWidth = 2.dp
+                        strokeWidth = 2.5.dp
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Verificando...", fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text("Verificando acceso...", fontWeight = FontWeight.Bold)
                 } else {
                     Icon(Icons.Rounded.VerifiedUser, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Verificar y abrir RODSER HUB", fontWeight = FontWeight.Bold)
+                    Text("Guardar, verificar y abrir RODSER HUB", fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -697,20 +687,20 @@ private fun SetupVinculacionScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = if (esError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
                             contentDescription = null,
                             tint = if (esError) HubAccentRed else HubAccentCyan,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = mensajeEstado,
                             color = if (esError) Color(0xFFFCA5A5) else HubTextPrimary,
-                            fontSize = 12.sp
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -730,19 +720,12 @@ private fun RodserHubMainDarkDashboard(
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
 
-    // 0: Inicio (panel completo con Kill Switch, Clave/Loader, Código y Sesiones)
-    // 1: Claves, 2: Script, 3: Monitor, 4: Ajustes
-    var navIndex by remember { mutableIntStateOf(0) }
+    var tabSeleccionada by remember { mutableIntStateOf(0) } // 0: Control, 1: Claves, 2: Monitoreo, 3: Scripts
 
     var publicPassword by remember { mutableStateOf(config.publicPassword) }
     var adminPassword by remember { mutableStateOf(config.adminPassword) }
-    var mostrarAdminPassword by remember { mutableStateOf(false) }
-    var selectedScript by remember { mutableStateOf(normalizarNombreScript(config.selectedScript)) }
-    var scriptPersonalizado by remember { mutableStateOf("") }
-
     var durationHoursText by remember { mutableStateOf(config.durationHours.toString()) }
     var lockedGlobal by remember { mutableStateOf(config.lockedGlobal) }
-    var pausedGlobal by remember { mutableStateOf(config.pausedGlobal) }
     var forceUpdate by remember { mutableStateOf(config.forceUpdate) }
     var minVersion by remember { mutableStateOf(config.minVersion) }
     var statusMessage by remember { mutableStateOf(config.statusMessage) }
@@ -753,16 +736,14 @@ private fun RodserHubMainDarkDashboard(
     var heartbeatIntervalSecText by remember { mutableStateOf(config.heartbeatIntervalSec.toString()) }
 
     var clavePruebaAcceso by remember { mutableStateOf("") }
-    var idSesionPrueba by remember { mutableStateOf("cliente_demo_01") }
+    var idSesionPrueba by remember { mutableStateOf("cliente_prueba_1") }
     var resultadoValidacion by remember { mutableStateOf("") }
 
-    var nombreScript by remember { mutableStateOf(normalizarNombreScript(config.selectedScript)) }
+    var nombreScript by remember { mutableStateOf("Duels.lua") }
     var mensajeCommit by remember { mutableStateOf("Actualizar script en script/global") }
     var codigoScript by remember {
-        mutableStateOf("-- Script Lua RODSER HUB\nprint(\"Cargado desde script/global\")\n")
+        mutableStateOf("-- Script Lua para RODSER HUB\nprint(\"Cargado desde script/global\")\n")
     }
-    var codigoAnteriorGuardado by remember { mutableStateOf(codigoScript) }
-    var ultimaActualizacionTexto by remember { mutableStateOf("Hace 5 min") }
 
     var bannerMensaje by remember { mutableStateOf("") }
     var cargando by remember { mutableStateOf(false) }
@@ -779,31 +760,15 @@ private fun RodserHubMainDarkDashboard(
         )
     }
 
-    fun scriptEfectivoActual(): String {
-        val custom = scriptPersonalizado.trim()
-        return if (custom.isNotEmpty()) normalizarNombreScript(custom) else normalizarNombreScript(selectedScript)
-    }
-
-    fun sincronizarConfigLocal(
-        overrideLocked: Boolean = lockedGlobal,
-        overridePaused: Boolean = pausedGlobal,
-        overrideScript: String? = null,
-        overridePublicPass: String? = null
-    ): AjustesConfig {
+    fun sincronizarConfigLocal(): AjustesConfig {
         val horas = durationHoursText.trim().toIntOrNull()?.coerceIn(1, 720) ?: 24
         val ventanaSeg = onlineWindowSecText.trim().toIntOrNull()?.coerceIn(15, 600) ?: 90
         val intervaloSeg = heartbeatIntervalSecText.trim().toIntOrNull()?.coerceIn(20, 600) ?: 60
-        val clavePublica = (overridePublicPass ?: publicPassword).trim().ifEmpty { "Japon505" }
-        val claveAdmin = adminPassword.trim().ifEmpty { "ADMIN-RODSER" }
-        val scriptActivo = normalizarNombreScript(overrideScript ?: scriptEfectivoActual())
-
         val nueva = config.copy(
-            publicPassword = clavePublica,
-            adminPassword = claveAdmin,
-            selectedScript = scriptActivo,
+            publicPassword = publicPassword.trim().ifEmpty { "RODSER-24H" },
+            adminPassword = adminPassword.trim().ifEmpty { "ADMIN-RODSER" },
             durationHours = horas,
-            lockedGlobal = overrideLocked,
-            pausedGlobal = overridePaused,
+            lockedGlobal = lockedGlobal,
             forceUpdate = forceUpdate,
             minVersion = minVersion.trim().ifEmpty { "1.0.0" },
             statusMessage = statusMessage.trim(),
@@ -817,754 +782,769 @@ private fun RodserHubMainDarkDashboard(
         return nueva
     }
 
-    suspend fun publicarControlActual(cfg: AjustesConfig, commitMsg: String): String {
-        val res = subirArchivoEnCarpetaGitHub(
-            owner = cfg.githubOwner,
-            repo = cfg.githubRepo,
-            branch = cfg.githubBranch,
-            carpeta = cfg.scriptFolder,
-            nombreArchivo = cfg.controlFileName,
-            contenido = construirControlJson(cfg),
-            mensaje = commitMsg,
-            token = cfg.githubToken
-        )
-        ultimaActualizacionTexto = "Justo ahora"
-        return res
-    }
-
+    // Carga inicial ligera del monitoreo al abrir el panel oscuro
     LaunchedEffect(config.githubToken, config.githubRepo) {
         if (config.githubToken.isNotBlank()) {
             resumenMonitoreo = cargarResumenMonitoreoGitHub(config)
         }
     }
 
-    val cfgVistaPrevia = config.copy(
-        publicPassword = publicPassword.trim().ifEmpty { "Japon505" },
-        selectedScript = scriptEfectivoActual(),
-        lockedGlobal = lockedGlobal,
-        pausedGlobal = pausedGlobal
-    )
-    val urlRawActual = construirUrlRawScript(cfgVistaPrevia, cfgVistaPrevia.selectedScript)
-    val comandoLoaderActual = construirComandoLoader(cfgVistaPrevia, cfgVistaPrevia.selectedScript)
-    val paqueteCompartibleActual = construirPaqueteCompartible(
-        cfgVistaPrevia,
-        cfgVistaPrevia.selectedScript,
-        cfgVistaPrevia.publicPassword
-    )
-    val adminDisplay = config.verifiedLogin.ifBlank { "Rodser" }
-    val lineCount = codigoScript.lines().size
-
-    Scaffold(
-        containerColor = HubBgDeep,
-        bottomBar = {
-            Surface(
-                color = HubSurfaceCard,
-                border = BorderStroke(1.dp, HubBorderSubtle),
-                modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(HubBgDeep)
+            .verticalScroll(scrollState)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // BARRA SUPERIOR OSCURA PERSONALIZADA
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = HubSurfaceCard,
+            border = BorderStroke(1.dp, HubBorderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF0E1525), HubSurfaceCard)
+                        )
+                    )
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    val items = listOf(
-                        Triple("Inicio", Icons.Rounded.Home, 0),
-                        Triple("Claves", Icons.Rounded.VpnKey, 1),
-                        Triple("Script", Icons.Rounded.Description, 2),
-                        Triple("Monitor", Icons.Rounded.ShowChart, 3),
-                        Triple("Ajustes", Icons.Rounded.Settings, 4)
-                    )
-                    items.forEach { (label, icon, idx) ->
-                        val active = navIndex == idx
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    if (idx == 4) {
-                                        onAbrirSetupAjustes()
-                                    } else {
-                                        navIndex = idx
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = if (active) HubAccentBlue else HubTextSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = label,
-                                color = if (active) HubAccentBlue else HubTextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.linearGradient(listOf(HubAccentCyan, HubAccentPurple))
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Terminal,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(HubBgDeep)
-                .padding(innerPadding)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // 1. HEADER SUPERIOR: RODSER HUB + ONLINE + ADMIN
-            HubDarkCard(accentBorder = HubBorderSubtle) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Bolt,
-                                contentDescription = null,
-                                tint = HubAccentAmber,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "RODSER HUB",
                                 color = HubTextPrimary,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 18.sp
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (lockedGlobal) HubAccentRed else HubAccentGreen)
+                            )
                         }
                         Text(
-                            text = "Panel de Control Android • v1.2",
+                            text = "${config.githubOwner}/${config.githubRepo} • ${config.scriptFolder}",
                             color = HubTextSecondary,
-                            fontSize = 12.sp
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = HubAccentGreen.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, HubAccentGreen.copy(alpha = 0.55f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(HubAccentGreen)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "ONLINE • GitHub Conectado",
-                                    color = HubAccentGreen,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable { onAbrirSetupAjustes() }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AdminPanelSettings,
-                                contentDescription = null,
-                                tint = HubTextSecondary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Admin: $adminDisplay",
-                                color = HubTextSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
                 }
 
-                // 3 TARJETAS DE ESTADO SUPERIORES (Claves Activas / Clientes Hoy / Estado)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                IconButton(
+                    onClick = onAbrirSetupAjustes,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(HubSurfaceElevated)
+                        .border(1.dp, HubBorderSubtle, RoundedCornerShape(10.dp))
                 ) {
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        color = HubSurfaceElevated,
-                        border = BorderStroke(1.dp, HubBorderSubtle)
-                    ) {
-                        Column(modifier = Modifier.padding(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.VpnKey, null, tint = HubAccentAmber, modifier = Modifier.size(12.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Claves Activas", color = HubTextSecondary, fontSize = 10.sp)
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${resumenMonitoreo.activosVigentes} / ${config.durationHours * 10 + 26}",
-                                color = HubTextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        color = HubSurfaceElevated,
-                        border = BorderStroke(1.dp, HubBorderSubtle)
-                    ) {
-                        Column(modifier = Modifier.padding(8.dp)) {
-                            Text("Clientes Hoy", color = HubTextSecondary, fontSize = 10.sp)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = resumenMonitoreo.totalHistorial.toString(),
-                                color = HubTextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        color = HubSurfaceElevated,
-                        border = BorderStroke(1.dp, HubBorderSubtle)
-                    ) {
-                        Column(modifier = Modifier.padding(8.dp)) {
-                            Text("Estado:", color = HubTextSecondary, fontSize = 10.sp)
-                            Spacer(modifier = Modifier.height(3.dp))
-                            val estadoLabel = when {
-                                lockedGlobal -> "BLOQUEADO"
-                                pausedGlobal -> "PAUSADO"
-                                else -> "OPERATIVO"
-                            }
-                            val estadoColor = when {
-                                lockedGlobal -> HubAccentRed
-                                pausedGlobal -> HubAccentAmber
-                                else -> HubAccentGreen
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = estadoColor.copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, estadoColor.copy(alpha = 0.6f))
-                            ) {
-                                Text(
-                                    text = estadoLabel,
-                                    color = estadoColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Ajustes GitHub",
+                        tint = HubAccentCyan
+                    )
                 }
             }
+        }
 
-            if (bannerMensaje.isNotEmpty()) {
+        // TARJETAS DE MÉTRICAS RÁPIDAS (ESTILO NEÓN OSCURO)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MetricMiniCard(
+                titulo = "EN USO",
+                valor = resumenMonitoreo.simultaneosAhora.toString(),
+                accent = HubAccentGreen,
+                modifier = Modifier.weight(1f)
+            )
+            MetricMiniCard(
+                titulo = "VIGENTES",
+                valor = resumenMonitoreo.activosVigentes.toString(),
+                accent = HubAccentCyan,
+                modifier = Modifier.weight(1f)
+            )
+            MetricMiniCard(
+                titulo = "VENCIDOS",
+                valor = resumenMonitoreo.vencidos.toString(),
+                accent = HubAccentAmber,
+                modifier = Modifier.weight(1f)
+            )
+            MetricMiniCard(
+                titulo = "TOTAL",
+                valor = resumenMonitoreo.totalHistorial.toString(),
+                accent = HubAccentPurple,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // NAVEGACIÓN DE MÓDULOS EN BARRA OSCURA
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(HubSurfaceCard)
+                .border(1.dp, HubBorderSubtle, RoundedCornerShape(14.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val modulos = listOf(
+                Pair("Control", Icons.Rounded.Bolt),
+                Pair("Claves", Icons.Rounded.VpnKey),
+                Pair("Monitor", Icons.Rounded.Groups),
+                Pair("Scripts", Icons.Rounded.Code)
+            )
+            modulos.forEachIndexed { index, (titulo, icono) ->
+                val activo = tabSeleccionada == index
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = HubSurfaceElevated,
-                    border = BorderStroke(1.dp, HubAccentCyan.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { tabSeleccionada = index },
+                    color = if (activo) HubAccentCyan.copy(alpha = 0.16f) else Color.Transparent,
+                    border = if (activo) BorderStroke(1.dp, HubAccentCyan.copy(alpha = 0.6f)) else null
                 ) {
-                    Text(
-                        text = bannerMensaje,
-                        color = HubTextPrimary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-            }
-
-            // 2. BOTÓN DE APAGADO (KILL SWITCH)
-            if (navIndex == 0 || navIndex == 3) {
-                HubDarkCard(
-                    accentBorder = if (lockedGlobal) HubAccentRed.copy(alpha = 0.7f) else HubBorderSubtle
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, null, tint = HubAccentRed, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "BOTÓN DE APAGADO (KILL SWITCH)",
-                            color = HubTextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    val estadoEjecucionTexto = when {
-                        lockedGlobal -> "ESTADO: DETENIDO PARA TODOS (Kill Switch activo)"
-                        pausedGlobal -> "ESTADO: PAUSADO TEMPORALMENTE"
-                        else -> "ESTADO: EN EJECUCIÓN (Script Activo)"
-                    }
-                    Text(
-                        text = estadoEjecucionTexto,
-                        color = if (lockedGlobal) HubAccentRed else if (pausedGlobal) HubAccentAmber else HubAccentGreen,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    // Botón PAUSAR EJECUCIÓN / REANUDAR EJECUCIÓN
-                    Button(
-                        enabled = !cargando,
-                        onClick = {
-                            val nuevoPausado = !pausedGlobal
-                            pausedGlobal = nuevoPausado
-                            val cfg = sincronizarConfigLocal(overridePaused = nuevoPausado)
-                            cargando = true
-                            bannerMensaje = if (nuevoPausado) "Pausando ejecución en GitHub..." else "Reanudando ejecución en GitHub..."
-                            scope.launch {
-                                val res = publicarControlActual(
-                                    cfg,
-                                    if (nuevoPausado) "Pausar ejecución RODSER-HUB" else "Reanudar ejecución RODSER-HUB"
-                                )
-                                cargando = false
-                                bannerMensaje = res
-                                Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HubAccentAmber,
-                            contentColor = Color(0xFF1A1202)
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
-                            imageVector = if (pausedGlobal) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            imageVector = icono,
                             contentDescription = null,
+                            tint = if (activo) HubAccentCyan else HubTextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (pausedGlobal) "REANUDAR EJECUCIÓN" else "PAUSAR EJECUCIÓN",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp
+                            text = titulo,
+                            color = if (activo) HubTextPrimary else HubTextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (activo) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
-
-                    // Botón DETENER SCRIPT (APAGAR PARA TODOS) / ACTIVAR SCRIPT
-                    Button(
-                        enabled = !cargando,
-                        onClick = {
-                            val nuevoBloqueo = !lockedGlobal
-                            lockedGlobal = nuevoBloqueo
-                            val cfg = sincronizarConfigLocal(overrideLocked = nuevoBloqueo)
-                            cargando = true
-                            bannerMensaje = if (nuevoBloqueo) "Activando Kill Switch global..." else "Reactivando script global..."
-                            scope.launch {
-                                val res = publicarControlActual(
-                                    cfg,
-                                    if (nuevoBloqueo) "Kill Switch: detener script para todos" else "Reactivar script RODSER-HUB"
-                                )
-                                cargando = false
-                                bannerMensaje = res
-                                Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (lockedGlobal) HubAccentGreen else HubAccentRed,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (lockedGlobal) "REACTIVAR SCRIPT PARA TODOS" else "DETENER SCRIPT (APAGAR PARA TODOS)",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    Text(
-                        text = "Apaga el script inmediatamente para todos los usuarios conectados.",
-                        color = HubTextSecondary,
-                        fontSize = 11.sp
-                    )
                 }
             }
+        }
 
-            // 3. CONTRASEÑA Y COMANDO LOADER + PAQUETE COMPARTIBLE
-            if (navIndex == 0 || navIndex == 1) {
-                HubDarkCard(accentBorder = HubAccentBlue.copy(alpha = 0.45f)) {
+        if (bannerMensaje.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = HubSurfaceElevated,
+                border = BorderStroke(1.dp, HubAccentCyan.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = bannerMensaje,
+                    color = HubTextPrimary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        when (tabSeleccionada) {
+            // MÓDULO 1: CONTROL REMOTO Y ESTADO DEL HUB
+            0 -> {
+                HubDarkCard(
+                    accentBorder = if (lockedGlobal) HubAccentRed.copy(alpha = 0.6f) else HubBorderSubtle
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.VpnKey, null, tint = HubAccentAmber, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Contraseña y Comando Loader",
-                                color = HubTextPrimary,
+                                text = if (lockedGlobal) "ESTADO: BLOQUEADO (STOP)" else "ESTADO: OPERATIVO",
+                                color = if (lockedGlobal) HubAccentRed else HubAccentGreen,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = "Detiene o habilita al instante todos los clientes remotos",
+                                color = HubTextSecondary,
+                                fontSize = 12.sp
                             )
                         }
-                        TextButton(
-                            onClick = {
-                                val aleatoria = "RODSER-${(1000..9999).random()}"
-                                publicPassword = aleatoria
-                                onActualizarConfig(config.copy(publicPassword = aleatoria))
-                            },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Icon(Icons.Rounded.LockReset, null, tint = HubAccentPurple, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Aleatoria", color = HubAccentPurple, fontSize = 11.sp)
+                        Switch(
+                            checked = lockedGlobal,
+                            onCheckedChange = { lockedGlobal = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = HubAccentRed,
+                                uncheckedTrackColor = HubSurfaceElevated
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = HubBorderSubtle)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Forzar actualizacion desde ${config.scriptFolder}",
+                                color = HubTextPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = "Obliga a recargar la ultima version del script",
+                                color = HubTextSecondary,
+                                fontSize = 12.sp
+                            )
                         }
+                        Switch(
+                            checked = forceUpdate,
+                            onCheckedChange = { forceUpdate = it }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = minVersion,
+                            onValueChange = { minVersion = it.trim() },
+                            label = { Text("Version minima") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = controlFileName,
+                            onValueChange = { controlFileName = it.trim().ifEmpty { "control.json" } },
+                            label = { Text("Archivo control") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(1.2f)
+                        )
                     }
 
                     OutlinedTextField(
-                        value = publicPassword,
-                        onValueChange = { nueva ->
-                            publicPassword = nueva
-                            if (nueva.isNotBlank()) {
-                                onActualizarConfig(config.copy(publicPassword = nueva))
-                            }
-                        },
-                        label = { Text("Contraseña personalizada") },
+                        value = statusMessage,
+                        onValueChange = { statusMessage = it },
+                        label = { Text("Mensaje remoto visible en el Hub") },
                         singleLine = true,
                         colors = darkFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    OutlinedTextField(
+                        value = revokedIds,
+                        onValueChange = { revokedIds = it },
+                        label = { Text("IDs bloqueados puntualmente (coma)") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Button(
+                        enabled = !cargando,
+                        onClick = {
+                            val cfg = sincronizarConfigLocal()
+                            focusManager.clearFocus()
+                            cargando = true
+                            bannerMensaje = "Publicando ${cfg.controlFileName} en GitHub..."
+                            scope.launch {
+                                val res = subirArchivoEnCarpetaGitHub(
+                                    owner = cfg.githubOwner,
+                                    repo = cfg.githubRepo,
+                                    branch = cfg.githubBranch,
+                                    carpeta = cfg.scriptFolder,
+                                    nombreArchivo = cfg.controlFileName,
+                                    contenido = construirControlJson(cfg),
+                                    mensaje = "Actualizar control remoto RODSER-HUB",
+                                    token = cfg.githubToken
+                                )
+                                cargando = false
+                                bannerMensaje = res
+                                Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HubAccentCyan,
+                            contentColor = Color(0xFF04131A)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Sync, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (cargando) "Publicando..." else "Aplicar y publicar control.json",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // MÓDULO 2: GESTIÓN DE CONTRASEÑAS + COMBO LOADSTRING LISTO PARA COMPARTIR
+            1 -> {
+                HubDarkCard {
                     Text(
-                        text = "Seleccionar script:",
+                        text = "Contraseña Personalizada o Aleatoria",
+                        color = HubTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Escribe cualquier clave manual (ej. Japón505) o genera una aleatoria. Cada cliente inicia su reloj individual de ${durationHoursText.ifEmpty { "24" }}h.",
                         color = HubTextSecondary,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
+                    )
+
+                    OutlinedTextField(
+                        value = publicPassword,
+                        onValueChange = { publicPassword = it },
+                        leadingIcon = { Icon(Icons.Rounded.VpnKey, contentDescription = null, tint = HubAccentCyan) },
+                        label = { Text("Contraseña personalizada (ej. Japón505)") },
+                        placeholder = { Text("Escribe tu clave exacta aquí") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SCRIPTS_DISPONIBLES.forEach { scriptOpc ->
-                            val isSel = scriptPersonalizado.isBlank() && selectedScript == scriptOpc
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        scriptPersonalizado = ""
-                                        selectedScript = scriptOpc
-                                        nombreScript = scriptOpc
-                                        onActualizarConfig(config.copy(selectedScript = scriptOpc))
-                                    },
-                                color = if (isSel) HubAccentBlue.copy(alpha = 0.22f) else HubSurfaceElevated,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSel) HubAccentBlue else HubBorderSubtle
-                                )
-                            ) {
-                                Text(
-                                    text = scriptOpc,
-                                    color = if (isSel) HubAccentBlue else HubTextPrimary,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
-                                )
+                        OutlinedButton(
+                            onClick = {
+                                val nuevaClave = "RODSER-${(1000..9999).random()}"
+                                publicPassword = nuevaClave
+                                sincronizarConfigLocal()
+                                bannerMensaje = "Clave aleatoria generada: $nuevaClave (pulsa Guardar en GitHub para publicarla)"
+                            },
+                            border = BorderStroke(1.dp, HubAccentPurple),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubAccentPurple),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Generar aleatoria", fontSize = 12.sp)
+                        }
+
+                        OutlinedTextField(
+                            value = durationHoursText,
+                            onValueChange = { durationHoursText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Horas (ej. 24)") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(0.9f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Invalidar sesiones previas al cambiar clave",
+                            color = HubTextSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = rotateInvalidatesOld,
+                            onCheckedChange = { rotateInvalidatesOld = it }
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = adminPassword,
+                        onValueChange = { adminPassword = it },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = HubAccentPurple)
+                        },
+                        label = { Text("Contraseña privada Administrador (invisible)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Button(
+                        enabled = !cargando,
+                        onClick = {
+                            if (publicPassword.trim().isEmpty()) {
+                                bannerMensaje = "Escribe una contraseña personalizada antes de guardar."
+                                return@Button
                             }
+                            val cfg = sincronizarConfigLocal()
+                            focusManager.clearFocus()
+                            cargando = true
+                            scope.launch {
+                                val res = subirArchivoEnCarpetaGitHub(
+                                    owner = cfg.githubOwner,
+                                    repo = cfg.githubRepo,
+                                    branch = cfg.githubBranch,
+                                    carpeta = cfg.scriptFolder,
+                                    nombreArchivo = cfg.controlFileName,
+                                    contenido = construirControlJson(cfg),
+                                    mensaje = "Actualizar contraseña (${cfg.publicPassword}) en RODSER-HUB",
+                                    token = cfg.githubToken
+                                )
+                                cargando = false
+                                bannerMensaje = res
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HubAccentPurple,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Guardar clave en GitHub", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                val cfgPreview = config.copy(
+                    publicPassword = publicPassword.trim().ifEmpty { "RODSER-24H" },
+                    durationHours = durationHoursText.trim().toIntOrNull()?.coerceIn(1, 720) ?: 24
+                )
+                val comandoLoadstringActual = construirComandoLoadstring(cfgPreview, nombreScript)
+                val paqueteCompletoActual = construirPaqueteCompartir(cfgPreview, nombreScript)
+
+                HubDarkCard(accentBorder = HubAccentCyan.copy(alpha = 0.55f)) {
+                    Text(
+                        text = "Combo Listo para Compartir",
+                        color = HubAccentCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Incluye el comando loadstring directo de GitHub + la contraseña activa para enviarlo de un solo toque.",
+                        color = HubTextSecondary,
+                        fontSize = 12.sp
+                    )
+
+                    OutlinedTextField(
+                        value = nombreScript,
+                        onValueChange = { nombreScript = it },
+                        leadingIcon = { Icon(Icons.Rounded.Code, contentDescription = null, tint = HubAccentCyan) },
+                        label = { Text("Archivo .lua en ${config.scriptFolder}") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = HubBgDeep,
+                        border = BorderStroke(1.dp, HubBorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Contraseña activa: ${cfgPreview.publicPassword}",
+                                color = HubAccentGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = comandoLoadstringActual,
+                                color = HubTextPrimary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            )
                         }
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = HubSurfaceElevated,
-                            border = BorderStroke(1.dp, HubBorderSubtle)
+                        OutlinedButton(
+                            onClick = {
+                                sincronizarConfigLocal()
+                                copiarAlPortapapeles(context, "Comando loadstring", comandoLoadstringActual)
+                            },
+                            border = BorderStroke(1.dp, HubAccentCyan),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubAccentCyan),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Schedule, null, tint = HubAccentCyan, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Ciclo: ${durationHoursText.ifBlank { "24" }} Horas",
-                                    color = HubTextPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            Text("Solo Script", fontSize = 12.sp)
                         }
 
-                        OutlinedTextField(
-                            value = scriptPersonalizado,
-                            onValueChange = { textoScript ->
-                                scriptPersonalizado = textoScript
-                                if (textoScript.isNotBlank()) {
-                                    val limpio = normalizarNombreScript(textoScript)
-                                    nombreScript = limpio
-                                    onActualizarConfig(config.copy(selectedScript = limpio))
-                                }
+                        Button(
+                            onClick = {
+                                sincronizarConfigLocal()
+                                copiarAlPortapapeles(context, "Combo completo", paqueteCompletoActual)
                             },
-                            label = { Text("Script custom (.lua)") },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = HubAccentCyan,
+                                contentColor = Color(0xFF04131A)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Copiar Combo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            sincronizarConfigLocal()
+                            compartirTextoExterno(context, paqueteCompletoActual)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HubAccentGreen,
+                            contentColor = Color(0xFF03140D)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Compartir Script + Contraseña", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                HubDarkCard {
+                    Text(
+                        text = "Probar acceso de cliente o admin",
+                        color = HubTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    OutlinedTextField(
+                        value = idSesionPrueba,
+                        onValueChange = { idSesionPrueba = it.trim() },
+                        label = { Text("ID de sesion / dispositivo") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = clavePruebaAcceso,
+                        onValueChange = { clavePruebaAcceso = it },
+                        label = { Text("Contraseña a probar") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(
+                        enabled = !cargando,
+                        onClick = {
+                            val cfg = sincronizarConfigLocal()
+                            focusManager.clearFocus()
+                            val clave = clavePruebaAcceso.trim()
+                            if (clave.isEmpty()) {
+                                resultadoValidacion = "Escribe una contraseña."
+                                return@OutlinedButton
+                            }
+                            if (clave == cfg.adminPassword.trim()) {
+                                resultadoValidacion = "Acceso Administrador verificado (no suma como cliente)."
+                                return@OutlinedButton
+                            }
+                            if (clave != cfg.publicPassword.trim()) {
+                                resultadoValidacion = "Contraseña publica incorrecta."
+                                return@OutlinedButton
+                            }
+                            val sid = idSesionPrueba.trim().ifEmpty { "cliente_${System.currentTimeMillis()}" }
+                            cargando = true
+                            scope.launch {
+                                val res = registrarYConsultarSesion24h(cfg, sid, enviarHeartbeat = true)
+                                resumenMonitoreo = cargarResumenMonitoreoGitHub(cfg)
+                                cargando = false
+                                resultadoValidacion = res
+                            }
+                        },
+                        border = BorderStroke(1.dp, HubAccentCyan),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HubAccentCyan),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Validar y registrar ciclo")
+                    }
+                    if (resultadoValidacion.isNotEmpty()) {
+                        Text(text = resultadoValidacion, color = HubTextPrimary, fontSize = 12.sp)
+                    }
+                }
+            }
+
+
+            // MÓDULO 3: MONITOREO DE SESIONES Y VENTANA DE USO RELAJADA
+            2 -> {
+                HubDarkCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Actividad y Sesiones",
+                            color = HubTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        IconButton(
+                            enabled = !cargando,
+                            onClick = {
+                                val cfg = sincronizarConfigLocal()
+                                cargando = true
+                                scope.launch {
+                                    resumenMonitoreo = cargarResumenMonitoreoGitHub(cfg)
+                                    cargando = false
+                                    bannerMensaje = "Monitoreo actualizado desde GitHub"
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refrescar", tint = HubAccentCyan)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = onlineWindowSecText,
+                            onValueChange = { onlineWindowSecText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Ventana en uso (seg)") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = heartbeatIntervalSecText,
+                            onValueChange = { heartbeatIntervalSecText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Intervalo latido (seg)") },
                             singleLine = true,
                             colors = darkFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    // Caja "Listo para compartir" con Contraseña + Comando + Link GitHub
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = HubBgDeep,
-                        border = BorderStroke(1.dp, HubBorderSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = "Listo para compartir:",
-                                color = HubTextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "RODSER HUB • ${cfgVistaPrevia.selectedScript}",
-                                color = HubTextPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Contraseña: ${cfgVistaPrevia.publicPassword}",
-                                color = HubAccentCyan,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                text = "Comando: $comandoLoaderActual",
-                                color = HubTextPrimary,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                text = "Link GitHub: $urlRawActual",
-                                color = HubTextSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-
-                    // Botones COPIAR PAQUETE / Comando / Clave
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Button(
-                            onClick = {
-                                val cfg = sincronizarConfigLocal()
-                                val paquete = construirPaqueteCompartible(cfg, cfg.selectedScript, cfg.publicPassword)
-                                copiarAlPortapapeles(context, "Paquete completo", paquete)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = HubAccentBlue,
-                                contentColor = Color(0xFF04131A)
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1.35f)
-                                .height(36.dp)
-                        ) {
-                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("COPIAR PAQUETE", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                copiarAlPortapapeles(context, "Comando Loader", comandoLoaderActual)
-                            },
-                            border = BorderStroke(1.dp, HubBorderSubtle),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubTextPrimary),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                        ) {
-                            Icon(Icons.Rounded.Code, null, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Comando", fontSize = 10.sp, maxLines = 1)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                copiarAlPortapapeles(context, "Contraseña", cfgVistaPrevia.publicPassword)
-                            },
-                            border = BorderStroke(1.dp, HubBorderSubtle),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubTextPrimary),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .height(36.dp)
-                        ) {
-                            Icon(Icons.Rounded.VpnKey, null, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Clave", fontSize = 10.sp, maxLines = 1)
+                        listOf("TODOS", "ACTIVOS", "SIMULTANEOS", "VENCIDOS").forEach { filtro ->
+                            FilterChip(
+                                selected = filtroMonitoreo == filtro,
+                                onClick = { filtroMonitoreo = filtro },
+                                label = { Text(filtro, fontSize = 10.sp, maxLines = 1) }
+                            )
                         }
                     }
 
-                    if (navIndex == 1) {
-                        OutlinedTextField(
-                            value = adminPassword,
-                            onValueChange = { nuevaAdmin ->
-                                adminPassword = nuevaAdmin
-                                if (nuevaAdmin.isNotBlank()) {
-                                    onActualizarConfig(config.copy(adminPassword = nuevaAdmin))
-                                }
-                            },
-                            label = { Text("Contraseña Administrador") },
-                            singleLine = true,
-                            visualTransformation = if (mostrarAdminPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { mostrarAdminPassword = !mostrarAdminPassword }) {
-                                    Icon(
-                                        if (mostrarAdminPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = null
+                    val filtradas = remember(resumenMonitoreo.sesiones, filtroMonitoreo) {
+                        when (filtroMonitoreo) {
+                            "ACTIVOS" -> resumenMonitoreo.sesiones.filter { !it.expired && !it.revoked }
+                            "VENCIDOS" -> resumenMonitoreo.sesiones.filter { it.expired }
+                            "SIMULTANEOS" -> resumenMonitoreo.sesiones.filter { it.onlineNow && !it.expired && !it.revoked }
+                            else -> resumenMonitoreo.sesiones
+                        }
+                    }
+
+                    if (filtradas.isEmpty()) {
+                        Text(
+                            text = "No hay sesiones registradas en este filtro.",
+                            color = HubTextSecondary,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        filtradas.take(20).forEach { s ->
+                            val colorEstado = when {
+                                s.revoked -> HubAccentRed
+                                s.expired -> HubAccentAmber
+                                s.onlineNow -> HubAccentGreen
+                                else -> HubAccentCyan
+                            }
+                            val textoEstado = when {
+                                s.revoked -> "Bloqueado"
+                                s.expired -> "Vencido"
+                                s.onlineNow -> "En uso • ${s.remainingFormatted}"
+                                else -> "Vigente • ${s.remainingFormatted}"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = HubSurfaceElevated,
+                                border = BorderStroke(1.dp, HubBorderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = s.sessionId,
+                                        color = HubTextPrimary,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = textoEstado,
+                                        color = colorEstado,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
-                            },
-                            colors = darkFieldColors(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Button(
-                            enabled = !cargando,
-                            onClick = {
-                                val cfg = sincronizarConfigLocal()
-                                cargando = true
-                                scope.launch {
-                                    val res = publicarControlActual(cfg, "Actualizar clave y script ${cfg.selectedScript}")
-                                    cargando = false
-                                    bannerMensaje = res
-                                    copiarAlPortapapeles(context, "Paquete completo", paqueteCompartibleActual)
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = HubAccentPurple, contentColor = Color.White),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Guardar y publicar clave en GitHub", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        // Validación por ID de cliente
-                        OutlinedTextField(
-                            value = idSesionPrueba,
-                            onValueChange = { idSesionPrueba = it.trim() },
-                            label = { Text("ID del cliente (ej. cliente_demo_01)") },
-                            singleLine = true,
-                            colors = darkFieldColors(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = clavePruebaAcceso,
-                            onValueChange = { clavePruebaAcceso = it },
-                            label = { Text("Probar contraseña") },
-                            singleLine = true,
-                            colors = darkFieldColors(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedButton(
-                            enabled = !cargando,
-                            onClick = {
-                                val cfg = sincronizarConfigLocal()
-                                val clave = clavePruebaAcceso.trim()
-                                resultadoValidacion = when {
-                                    clave.isEmpty() -> "Escribe una contraseña para probar."
-                                    clave == cfg.adminPassword.trim() -> "Admin verificado (no suma en contador de clientes)."
-                                    clave != cfg.publicPassword.trim() -> "Clave incorrecta. Activa: ${cfg.publicPassword}"
-                                    else -> {
-                                        val sid = idSesionPrueba.trim().ifEmpty { "cliente_${System.currentTimeMillis()}" }
-                                        cargando = true
-                                        scope.launch {
-                                            val res = registrarYConsultarSesion24h(cfg, sid, enviarHeartbeat = true)
-                                            resumenMonitoreo = cargarResumenMonitoreoGitHub(cfg)
-                                            cargando = false
-                                            resultadoValidacion = res
-                                        }
-                                        "Validando sesión..."
-                                    }
-                                }
-                            },
-                            border = BorderStroke(1.dp, HubAccentCyan),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubAccentCyan),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Validar con ID de cliente", fontSize = 12.sp)
-                        }
-                        if (resultadoValidacion.isNotEmpty()) {
-                            Text(resultadoValidacion, color = HubTextPrimary, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
             }
 
-            // 4. CONFIGURACIÓN Y CÓDIGO (SUBIR LUA)
-            if (navIndex == 0 || navIndex == 2) {
-                HubDarkCard(accentBorder = HubBorderSubtle) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Settings, null, tint = HubAccentCyan, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Configuración y Código (${normalizarNombreScript(nombreScript)})",
-                            color = HubTextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
+            // MÓDULO 4: GESTOR Y SUBIDA DE SCRIPTS LUA EN SCRIPT/GLOBAL
+            3 -> {
+                HubDarkCard {
+                    Text(
+                        text = "Publicar Script en ${config.scriptFolder}",
+                        color = HubTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
 
                     OutlinedTextField(
                         value = nombreScript,
-                        onValueChange = { nuevo ->
-                            nombreScript = nuevo
-                            if (nuevo.isNotBlank()) {
-                                selectedScript = normalizarNombreScript(nuevo)
-                            }
-                        },
-                        label = { Text("Archivo (${normalizarNombreScript(nombreScript)} • $lineCount líneas)") },
+                        onValueChange = { nombreScript = it },
+                        leadingIcon = { Icon(Icons.Rounded.ListAlt, contentDescription = null, tint = HubAccentCyan) },
+                        label = { Text("Archivo (ej. Duels.lua)") },
                         singleLine = true,
                         colors = darkFieldColors(),
                         modifier = Modifier.fillMaxWidth()
@@ -1573,329 +1553,66 @@ private fun RodserHubMainDarkDashboard(
                     OutlinedTextField(
                         value = mensajeCommit,
                         onValueChange = { mensajeCommit = it },
-                        label = { Text("Mensaje") },
+                        label = { Text("Mensaje de commit") },
                         singleLine = true,
                         colors = darkFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (navIndex == 2) {
-                        OutlinedTextField(
-                            value = codigoScript,
-                            onValueChange = { codigoScript = it },
-                            label = { Text("Código Lua") },
-                            minLines = 7,
-                            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                            colors = darkFieldColors(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    // Fila de 3 botones: Subir a GitHub | Publicar Cambios | Revertir
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Button(
-                            enabled = !cargando,
-                            onClick = {
-                                focusManager.clearFocus()
-                                val target = normalizarNombreScript(nombreScript)
-                                val cfg = sincronizarConfigLocal(overrideScript = target)
-                                cargando = true
-                                bannerMensaje = "Subiendo $target a ${cfg.scriptFolder}..."
-                                scope.launch {
-                                    codigoAnteriorGuardado = codigoScript
-                                    val res = subirScriptAGitHub(
-                                        owner = cfg.githubOwner,
-                                        repo = cfg.githubRepo,
-                                        branch = cfg.githubBranch,
-                                        carpeta = cfg.scriptFolder,
-                                        nombreArchivo = target,
-                                        contenidoLua = codigoScript,
-                                        mensaje = mensajeCommit.trim().ifEmpty { "Subir $target" },
-                                        token = cfg.githubToken
-                                    )
-                                    ultimaActualizacionTexto = "Justo ahora"
-                                    cargando = false
-                                    bannerMensaje = res
-                                    Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = HubAccentBlue,
-                                contentColor = Color(0xFF04131A)
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .weight(1.15f)
-                                .height(36.dp)
-                        ) {
-                            Icon(Icons.Rounded.UploadFile, null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Subir a GitHub", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-
-                        Button(
-                            enabled = !cargando,
-                            onClick = {
-                                focusManager.clearFocus()
-                                val target = normalizarNombreScript(nombreScript)
-                                val cfg = sincronizarConfigLocal(overrideScript = target)
-                                cargando = true
-                                bannerMensaje = "Publicando cambios de $target y ${cfg.controlFileName}..."
-                                scope.launch {
-                                    val resScript = subirScriptAGitHub(
-                                        owner = cfg.githubOwner,
-                                        repo = cfg.githubRepo,
-                                        branch = cfg.githubBranch,
-                                        carpeta = cfg.scriptFolder,
-                                        nombreArchivo = target,
-                                        contenidoLua = codigoScript,
-                                        mensaje = mensajeCommit.trim().ifEmpty { "Publicar cambios $target" },
-                                        token = cfg.githubToken
-                                    )
-                                    val resCtrl = publicarControlActual(cfg, "Publicar control $target")
-                                    cargando = false
-                                    bannerMensaje = "$resScript | $resCtrl"
-                                    Toast.makeText(context, "Cambios publicados", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = HubAccentGreen,
-                                contentColor = Color(0xFF041A12)
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .weight(1.2f)
-                                .height(36.dp)
-                        ) {
-                            Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Publicar Cambios", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-
-                        Button(
-                            enabled = !cargando,
-                            onClick = {
-                                codigoScript = codigoAnteriorGuardado
-                                val target = normalizarNombreScript(nombreScript)
-                                val cfg = sincronizarConfigLocal(overrideScript = target)
-                                cargando = true
-                                scope.launch {
-                                    val res = subirScriptAGitHub(
-                                        owner = cfg.githubOwner,
-                                        repo = cfg.githubRepo,
-                                        branch = cfg.githubBranch,
-                                        carpeta = cfg.scriptFolder,
-                                        nombreArchivo = target,
-                                        contenidoLua = codigoAnteriorGuardado,
-                                        mensaje = "Revertir $target",
-                                        token = cfg.githubToken
-                                    )
-                                    ultimaActualizacionTexto = "Revertido ahora"
-                                    cargando = false
-                                    bannerMensaje = res
-                                    Toast.makeText(context, "Revertido", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = HubAccentRed.copy(alpha = 0.25f),
-                                contentColor = Color(0xFFFCA5A5)
-                            ),
-                            border = BorderStroke(1.dp, HubAccentRed.copy(alpha = 0.6f)),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .height(36.dp)
-                        ) {
-                            Icon(Icons.Rounded.Undo, null, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text("Revertir", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-
-                    Text(
-                        text = "Rama: ${config.githubBranch} • ${config.scriptFolder} • $ultimaActualizacionTexto",
-                        color = HubTextSecondary,
-                        fontSize = 10.sp
+                    OutlinedTextField(
+                        value = codigoScript,
+                        onValueChange = { codigoScript = it },
+                        label = { Text("Codigo Lua") },
+                        minLines = 8,
+                        textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                }
-            }
 
-            // 5. ACTIVIDAD Y SESIONES POR ID + REVOCAR
-            if (navIndex == 0 || navIndex == 3) {
-                HubDarkCard(accentBorder = HubBorderSubtle) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.History, null, tint = HubAccentPurple, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Actividad y Sesiones por ID",
-                                color = HubTextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
-
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    if (!cargando) {
-                                        val cfg = sincronizarConfigLocal()
-                                        cargando = true
-                                        scope.launch {
-                                            resumenMonitoreo = cargarResumenMonitoreoGitHub(cfg)
-                                            cargando = false
-                                            bannerMensaje = "Sesiones actualizadas (${resumenMonitoreo.totalHistorial})"
-                                        }
-                                    }
-                                },
-                            color = HubSurfaceElevated,
-                            border = BorderStroke(1.dp, HubBorderSubtle)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Refresh, null, tint = HubAccentCyan, modifier = Modifier.size(12.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("Refrescar", color = HubTextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-
-                    if (navIndex == 3) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf("TODOS", "ACTIVOS", "SIMULTANEOS", "VENCIDOS").forEach { filtro ->
-                                FilterChip(
-                                    selected = filtroMonitoreo == filtro,
-                                    onClick = { filtroMonitoreo = filtro },
-                                    label = { Text(filtro, fontSize = 10.sp, maxLines = 1) }
+                    Button(
+                        enabled = !cargando,
+                        onClick = {
+                            val cfg = sincronizarConfigLocal()
+                            focusManager.clearFocus()
+                            cargando = true
+                            bannerMensaje = "Subiendo ${nombreScript.trim()} a ${cfg.scriptFolder}..."
+                            scope.launch {
+                                val res = subirScriptAGitHub(
+                                    owner = cfg.githubOwner,
+                                    repo = cfg.githubRepo,
+                                    branch = cfg.githubBranch,
+                                    carpeta = cfg.scriptFolder,
+                                    nombreArchivo = nombreScript.trim(),
+                                    contenidoLua = codigoScript,
+                                    mensaje = mensajeCommit.trim().ifEmpty { "Actualizar script" },
+                                    token = cfg.githubToken
                                 )
+                                cargando = false
+                                bannerMensaje = res
+                                Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
                             }
-                        }
-                    }
-
-                    val sesionesMostradas = remember(resumenMonitoreo.sesiones, filtroMonitoreo, navIndex) {
-                        val base = if (navIndex == 3) {
-                            when (filtroMonitoreo) {
-                                "ACTIVOS" -> resumenMonitoreo.sesiones.filter { !it.expired && !it.revoked }
-                                "VENCIDOS" -> resumenMonitoreo.sesiones.filter { it.expired }
-                                "SIMULTANEOS" -> resumenMonitoreo.sesiones.filter { it.onlineNow && !it.expired && !it.revoked }
-                                else -> resumenMonitoreo.sesiones
-                            }
-                        } else {
-                            resumenMonitoreo.sesiones
-                        }
-                        base.take(if (navIndex == 0) 4 else 20)
-                    }
-
-                    if (sesionesMostradas.isEmpty()) {
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HubAccentCyan,
+                            contentColor = Color(0xFF04131A)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Sin sesiones registradas aún. Toca Refrescar o valida una sesión.",
-                            color = HubTextSecondary,
-                            fontSize = 11.sp
+                            text = if (cargando) "Subiendo script..." else "Subir / Actualizar en GitHub",
+                            fontWeight = FontWeight.Bold
                         )
-                    } else {
-                        sesionesMostradas.forEach { sesion ->
-                            val estadoTxt = when {
-                                sesion.revoked -> "REVOCADA"
-                                sesion.expired -> "EXPIRADA"
-                                sesion.onlineNow -> "EN USO • Restan ${sesion.remainingFormatted}"
-                                else -> "ACTIVA • Restan ${sesion.remainingFormatted}"
-                            }
-                            val estadoCol = when {
-                                sesion.revoked -> HubAccentRed
-                                sesion.expired -> HubAccentRed
-                                sesion.onlineNow -> HubAccentGreen
-                                else -> HubAccentBlue
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = HubSurfaceElevated,
-                                border = BorderStroke(1.dp, HubBorderSubtle),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = sesion.sessionId,
-                                            color = HubTextPrimary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                        Text(
-                                            text = estadoTxt,
-                                            color = estadoCol,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-
-                                    Button(
-                                        enabled = !cargando && !sesion.revoked,
-                                        onClick = {
-                                            val actuales = revokedIds
-                                                .split(",", "\n", ";")
-                                                .map { it.trim() }
-                                                .filter { it.isNotEmpty() }
-                                                .toMutableSet()
-                                            actuales.add(sesion.sessionId)
-                                            revokedIds = actuales.joinToString(", ")
-                                            val cfg = sincronizarConfigLocal()
-                                            cargando = true
-                                            scope.launch {
-                                                val res = publicarControlActual(cfg, "Revocar sesión ${sesion.sessionId}")
-                                                resumenMonitoreo = cargarResumenMonitoreoGitHub(cfg)
-                                                cargando = false
-                                                bannerMensaje = "Revocado ${sesion.sessionId} • $res"
-                                            }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = HubAccentRed.copy(alpha = 0.22f),
-                                            contentColor = Color(0xFFFCA5A5)
-                                        ),
-                                        border = BorderStroke(1.dp, HubAccentRed.copy(alpha = 0.6f)),
-                                        shape = RoundedCornerShape(6.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                        modifier = Modifier.height(28.dp)
-                                    ) {
-                                        Text(
-                                            text = if (sesion.revoked) "Revocada" else "Revocar",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
         }
     }
 }
-
 
 @Composable
 private fun MetricMiniCard(
