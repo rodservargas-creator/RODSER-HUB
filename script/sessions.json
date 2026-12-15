@@ -1,0 +1,14 @@
+{
+  "public_key": "Japon505",
+  "duration_hours": 24,
+  "sessions": {
+    "cliente_demo_01": {
+      "session_id": "cliente_demo_01",
+      "public_key": "Japon505",
+      "activated_at_ms": 1797305918409,
+      "expires_at_ms": 1797392318409,
+      "last_heartbeat_ms": 1797305918409,
+      "expired": false
+    }
+  }
+}
