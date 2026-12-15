@@ -15,7 +15,7 @@ local CFG = {
 	IconOffText = "🪜",
 	IconOnText = "🪟",
 	TRUE_COLOR = Color3.fromRGB(0, 255, 110),
-	SCAN_EVERY = 0.6,
+	SCAN_EVERY = 0.35,
 }
 
 local UI = {
@@ -35,6 +35,9 @@ local state = {
 	startClock = os.clock(),
 	lastCount = 0,
 	infoOpen = false,
+	learnedColor = nil,
+	learnedParent = nil,
+	learnedName = nil,
 }
 
 local function fmtTime(sec)
@@ -46,6 +49,8 @@ local function fmtTime(sec)
 end
 
 local marked = {}
+local snapshot = {} -- [BasePart] = { color = Color3, trans = number, collide = boolean }
+local lastSteppedPart = nil
 
 local function clearMarks()
 	for part, data in pairs(marked) do
@@ -62,7 +67,7 @@ end
 
 local function addMark(part)
 	if not part or not part:IsA("BasePart") or marked[part] then return end
-	local origColor = part.Color
+	local origColor = (snapshot[part] and snapshot[part].color) or part.Color
 
 	local hl = Instance.new("Highlight")
 	hl.Name = "RodserTrueCrystalHL"
@@ -93,30 +98,6 @@ local function removeMark(part)
 	marked[part] = nil
 end
 
-local function hasFakeWord(s)
-	local l = string.lower(s)
-	return string.find(l, "fake") ~= nil
-		or string.find(l, "false") ~= nil
-		or string.find(l, "break") ~= nil
-		or string.find(l, "trap") ~= nil
-		or string.find(l, "wrong") ~= nil
-		or string.find(l, "fall") ~= nil
-		or string.find(l, "kill") ~= nil
-		or string.find(l, "falso") ~= nil
-		or string.find(l, "romper") ~= nil
-end
-
-local function hasTrueWord(s)
-	local l = string.lower(s)
-	return string.find(l, "true") ~= nil
-		or string.find(l, "real") ~= nil
-		or string.find(l, "safe") ~= nil
-		or string.find(l, "correct") ~= nil
-		or string.find(l, "solid") ~= nil
-		or string.find(l, "verdad") ~= nil
-		or string.find(l, "segur") ~= nil
-end
-
 local function isCharacterPart(part)
 	local p = part
 	while p and p ~= workspace do
@@ -128,28 +109,100 @@ local function isCharacterPart(part)
 	return false
 end
 
-local function isBridgePanelCandidate(part)
+local function isBridgeTileCandidate(part)
 	if not part:IsA("BasePart") then return false end
 	if isCharacterPart(part) then return false end
 	if part.Transparency >= 0.98 then return false end
-	local sz = part.Size
-	if sz.Y > 6 or sz.X < 2.5 or sz.Z < 2.5 or sz.X > 36 or sz.Z > 36 then
+	local nLow = string.lower(part.Name)
+	local pLow = string.lower(part.Parent and part.Parent.Name or "")
+	if string.find(nLow, "subfloor") or string.find(pLow, "subfloor") then
 		return false
 	end
-	if sz.X > 28 and sz.Z > 28 then
+	local sz = part.Size
+	if sz.Y > 4 or sz.X < 2 or sz.Z < 2 or sz.X > 26 or sz.Z > 26 then
 		return false
 	end
 	return true
 end
 
-local function hasTriggerOrScript(part)
-	if part:FindFirstChildOfClass("TouchTransmitter") then return true end
-	for _, d in ipairs(part:GetDescendants()) do
-		if d:IsA("TouchTransmitter") or d:IsA("Script") or d:IsA("LocalScript") then
-			return true
+local function getPartUnderFeet()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = { char }
+
+	local res = workspace:Raycast(root.Position, Vector3.new(0, -8, 0), rayParams)
+	if res and res.Instance and res.Instance:IsA("BasePart") then
+		if isBridgeTileCandidate(res.Instance) then
+			return res.Instance
 		end
 	end
-	return false
+	return nil
+end
+
+local function colorsSimilar(c1, c2)
+	if not c1 or not c2 then return false end
+	return math.abs(c1.R - c2.R) < 0.04
+		and math.abs(c1.G - c2.G) < 0.04
+		and math.abs(c1.B - c2.B) < 0.04
+end
+
+local function captureSnapshotAndDetectChanges()
+	local changedParts = {}
+	local currentCandidates = {}
+
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if isBridgeTileCandidate(desc) then
+			table.insert(currentCandidates, desc)
+			local prev = snapshot[desc]
+			local curColor = marked[desc] and marked[desc].origColor or desc.Color
+			local curTrans = desc.Transparency
+			local curCollide = desc.CanCollide
+
+			if prev then
+				local colorChanged = not colorsSimilar(prev.color, curColor)
+				local transChanged = math.abs(prev.trans - curTrans) > 0.05
+				local collideChanged = (prev.collide ~= curCollide)
+				if colorChanged or transChanged or collideChanged then
+					table.insert(changedParts, {
+						part = desc,
+						color = curColor,
+						trans = curTrans,
+						collide = curCollide,
+					})
+				end
+			end
+
+			snapshot[desc] = {
+				color = curColor,
+				trans = curTrans,
+				collide = curCollide,
+			}
+		end
+	end
+
+	return currentCandidates, changedParts
+end
+
+local function learnFromSteppedTile(steppedPart, changedParts)
+	if steppedPart then
+		lastSteppedPart = steppedPart
+		state.learnedParent = steppedPart.Parent and steppedPart.Parent.Name or nil
+		state.learnedName = steppedPart.Name
+		local baseCol = marked[steppedPart] and marked[steppedPart].origColor or steppedPart.Color
+		state.learnedColor = baseCol
+	end
+
+	for _, item in ipairs(changedParts) do
+		local p = item.part
+		if p and p.CanCollide == true and p.Transparency < 0.9 then
+			state.learnedColor = item.color
+			state.learnedParent = p.Parent and p.Parent.Name or state.learnedParent
+		end
+	end
 end
 
 local function scanCrystals()
@@ -158,70 +211,43 @@ local function scanCrystals()
 		return
 	end
 
+	local stepped = getPartUnderFeet()
+	local candidates, changed = captureSnapshotAndDetectChanges()
+
+	if stepped or #changed > 0 then
+		learnFromSteppedTile(stepped, changed)
+	end
+
 	local safeTargets = {}
-	local unknowns = {}
 
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if isBridgePanelCandidate(desc) then
-			local pName = desc.Name
-			local parName = desc.Parent and desc.Parent.Name or ""
-			local explicitFake = false
+	-- 1) Si el juego cambió alguna pieza al pisar o si ya aprendimos el color/carpeta del cristal verdadero
+	for _, part in ipairs(candidates) do
+		if part.CanCollide == true and part.Transparency < 0.9 then
+			local matchesLearnedColor = state.learnedColor and colorsSimilar(
+				(marked[part] and marked[part].origColor) or part.Color,
+				state.learnedColor
+			)
+			local matchesLearnedGroup = (state.learnedParent and part.Parent and part.Parent.Name == state.learnedParent)
+				and (state.learnedName and part.Name == state.learnedName)
 
-			for _, obj in ipairs({ desc, desc.Parent }) do
-				if obj then
-					for k, v in pairs(obj:GetAttributes()) do
-						local kl = string.lower(k)
-						if (v == true and (string.find(kl, "fake") or string.find(kl, "false") or string.find(kl, "break") or string.find(kl, "trap") or string.find(kl, "wrong")))
-							or (v == false and (string.find(kl, "true") or string.find(kl, "real") or string.find(kl, "safe") or string.find(kl, "correct"))) then
-							explicitFake = true
-						elseif (v == true and (string.find(kl, "true") or string.find(kl, "real") or string.find(kl, "safe") or string.find(kl, "correct")))
-							or (v == false and (string.find(kl, "fake") or string.find(kl, "false") or string.find(kl, "break") or string.find(kl, "trap"))) then
-							safeTargets[desc] = true
-						end
-					end
-				end
-			end
-
-			if explicitFake or desc.CanCollide == false or hasFakeWord(pName) or hasFakeWord(parName) then
-				-- Falso: no se marca
-			elseif safeTargets[desc] or hasTrueWord(pName) or hasTrueWord(parName) then
-				safeTargets[desc] = true
-			else
-				table.insert(unknowns, desc)
+			if matchesLearnedColor or matchesLearnedGroup then
+				safeTargets[part] = true
 			end
 		end
 	end
 
-	local checked = {}
-	for i = 1, #unknowns do
-		local a = unknowns[i]
-		if not checked[a] then
-			local row = { a }
-			for j = i + 1, #unknowns do
-				local b = unknowns[j]
-				if not checked[b] then
-					local dy = math.abs(a.Position.Y - b.Position.Y)
-					local distXZ = (Vector2.new(a.Position.X, a.Position.Z) - Vector2.new(b.Position.X, b.Position.Z)).Magnitude
-					if dy <= 2.2 and distXZ >= 2.5 and distXZ <= 32 then
-						table.insert(row, b)
-					end
-				end
-			end
-
-			if #row >= 2 and #row <= 6 then
-				local withTrig = {}
-				local withoutTrig = {}
-				for _, tile in ipairs(row) do
-					checked[tile] = true
-					if hasTriggerOrScript(tile) then
-						table.insert(withTrig, tile)
-					else
-						table.insert(withoutTrig, tile)
-					end
-				end
-				if #withTrig >= 1 and #withoutTrig >= 1 then
-					for _, okTile in ipairs(withoutTrig) do
-						safeTargets[okTile] = true
+	-- 2) Si pisaste un cristal verdadero y no hay coincidencia global, marca los compañeros de fila con colisión
+	if stepped and stepped.CanCollide == true then
+		safeTargets[stepped] = true
+		for _, part in ipairs(candidates) do
+			if part.CanCollide == true and part.Transparency < 0.9 then
+				local dy = math.abs(part.Position.Y - stepped.Position.Y)
+				local distXZ = (Vector2.new(part.Position.X, part.Position.Z) - Vector2.new(stepped.Position.X, stepped.Position.Z)).Magnitude
+				if dy <= 1.2 and distXZ >= 2.5 and distXZ <= 28 then
+					local sameParent = (part.Parent == stepped.Parent)
+					local sameName = (part.Name == stepped.Name)
+					if sameParent or sameName then
+						safeTargets[part] = true
 					end
 				end
 			end
@@ -242,28 +268,12 @@ local function scanCrystals()
 	state.lastCount = count
 end
 
-local function getNearbySummary()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local origin = root and root.Position or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position) or Vector3.zero
-	local lines = {}
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if isBridgePanelCandidate(desc) then
-			local d = (desc.Position - origin).Magnitude
-			if d <= 65 then
-				table.insert(lines, string.format("• %s [en %s] (%.0fx%.0f)",
-					desc.Name,
-					desc.Parent and desc.Parent.Name or "nil",
-					desc.Size.X, desc.Size.Z
-				))
-				if #lines >= 5 then break end
-			end
-		end
-	end
-	if #lines == 0 then
-		return "Sin piezas cercanas en 65 studs"
-	end
-	return table.concat(lines, "\n")
+local function getStatusSummary()
+	local pName = state.learnedParent or "ninguno"
+	local nName = state.learnedName or "ninguno"
+	local sName = lastSteppedPart and lastSteppedPart.Name or "ninguno"
+	return string.format("Pisado: %s\nAprendido: %s [%s]\nMarcados: %d",
+		sName, nName, pName, state.lastCount)
 end
 
 local sg = Instance.new("ScreenGui")
@@ -362,7 +372,7 @@ refreshBtn.BackgroundColor3 = UI.BTN
 refreshBtn.TextColor3 = UI.TEXT
 refreshBtn.Font = Enum.Font.GothamBold
 refreshBtn.TextSize = 11
-refreshBtn.Text = "🔄 Escanear escalera/cristal"
+refreshBtn.Text = "🔄 Reiniciar pista"
 refreshBtn.Parent = panel
 Instance.new("UICorner", refreshBtn).CornerRadius = UDim.new(0, 8)
 
@@ -374,13 +384,13 @@ infoBtn.BackgroundColor3 = UI.BAR
 infoBtn.TextColor3 = UI.ACCENT
 infoBtn.Font = Enum.Font.GothamBold
 infoBtn.TextSize = 10
-infoBtn.Text = "🔍 Ver piezas aquí"
+infoBtn.Text = "🔍 Ver señales aquí"
 infoBtn.Parent = panel
 Instance.new("UICorner", infoBtn).CornerRadius = UDim.new(0, 8)
 
 local infoBox = Instance.new("TextLabel")
 infoBox.Name = "InfoBox"
-infoBox.Size = UDim2.new(1, 0, 0, 86)
+infoBox.Size = UDim2.new(1, 0, 0, 66)
 infoBox.Position = UDim2.new(0, 0, 1, 6)
 infoBox.BackgroundColor3 = UI.BG
 infoBox.TextColor3 = UI.MUTED
@@ -495,6 +505,11 @@ end)
 
 refreshBtn.Activated:Connect(function()
 	clearMarks()
+	table.clear(snapshot)
+	state.learnedColor = nil
+	state.learnedParent = nil
+	state.learnedName = nil
+	lastSteppedPart = nil
 	pcall(scanCrystals)
 	refreshButtons()
 end)
@@ -502,14 +517,14 @@ end)
 infoBtn.Activated:Connect(function()
 	state.infoOpen = not state.infoOpen
 	if state.infoOpen then
-		infoBox.Text = getNearbySummary()
+		infoBox.Text = getStatusSummary()
 		infoBox.Visible = true
 	else
 		infoBox.Visible = false
 	end
 end)
 
-pcall(scanCrystals)
+pcall(captureSnapshotAndDetectChanges)
 refreshButtons()
 
 task.spawn(function()
@@ -520,9 +535,10 @@ task.spawn(function()
 			refreshButtons()
 		end
 		if state.infoOpen and infoBox.Visible then
-			infoBox.Text = getNearbySummary()
+			infoBox.Text = getStatusSummary()
 		end
 		task.wait(CFG.SCAN_EVERY)
 	end
 	clearMarks()
 end)
+
