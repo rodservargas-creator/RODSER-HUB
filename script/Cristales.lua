@@ -15,7 +15,7 @@ local CFG = {
 	IconOffText = "🪜",
 	IconOnText = "🪟",
 	TRUE_COLOR = Color3.fromRGB(0, 255, 110),
-	SCAN_EVERY = 0.35,
+	SCAN_EVERY = 0.3,
 }
 
 local UI = {
@@ -49,7 +49,7 @@ local function fmtTime(sec)
 end
 
 local marked = {}
-local snapshot = {} -- [BasePart] = { color = Color3, trans = number, collide = boolean }
+local snapshot = {}
 local lastSteppedPart = nil
 
 local function clearMarks()
@@ -135,10 +135,8 @@ local function getPartUnderFeet()
 	rayParams.FilterDescendantsInstances = { char }
 
 	local res = workspace:Raycast(root.Position, Vector3.new(0, -8, 0), rayParams)
-	if res and res.Instance and res.Instance:IsA("BasePart") then
-		if isBridgeTileCandidate(res.Instance) then
-			return res.Instance
-		end
+	if res and res.Instance and isBridgeTileCandidate(res.Instance) and res.Instance.CanCollide == true then
+		return res.Instance
 	end
 	return nil
 end
@@ -166,12 +164,10 @@ local function captureSnapshotAndDetectChanges()
 				local colorChanged = not colorsSimilar(prev.color, curColor)
 				local transChanged = math.abs(prev.trans - curTrans) > 0.05
 				local collideChanged = (prev.collide ~= curCollide)
-				if colorChanged or transChanged or collideChanged then
+				if (colorChanged or transChanged or collideChanged) and curCollide == true and curTrans < 0.9 then
 					table.insert(changedParts, {
 						part = desc,
 						color = curColor,
-						trans = curTrans,
-						collide = curCollide,
 					})
 				end
 			end
@@ -200,7 +196,9 @@ local function learnFromSteppedTile(steppedPart, changedParts)
 		local p = item.part
 		if p and p.CanCollide == true and p.Transparency < 0.9 then
 			state.learnedColor = item.color
-			state.learnedParent = p.Parent and p.Parent.Name or state.learnedParent
+			if not state.learnedParent and p.Parent then
+				state.learnedParent = p.Parent.Name
+			end
 		end
 	end
 end
@@ -220,37 +218,22 @@ local function scanCrystals()
 
 	local safeTargets = {}
 
-	-- 1) Si el juego cambió alguna pieza al pisar o si ya aprendimos el color/carpeta del cristal verdadero
-	for _, part in ipairs(candidates) do
-		if part.CanCollide == true and part.Transparency < 0.9 then
-			local matchesLearnedColor = state.learnedColor and colorsSimilar(
-				(marked[part] and marked[part].origColor) or part.Color,
-				state.learnedColor
-			)
-			local matchesLearnedGroup = (state.learnedParent and part.Parent and part.Parent.Name == state.learnedParent)
-				and (state.learnedName and part.Name == state.learnedName)
-
-			if matchesLearnedColor or matchesLearnedGroup then
-				safeTargets[part] = true
-			end
-		end
-	end
-
-	-- 2) Si pisaste un cristal verdadero y no hay coincidencia global, marca los compañeros de fila con colisión
-	if stepped and stepped.CanCollide == true then
-		safeTargets[stepped] = true
+	-- Si ya pisaste un cristal verdadero o hubo un cambio válido, marca los demás candidatos que coincidan
+	if lastSteppedPart or state.learnedColor or state.learnedParent then
 		for _, part in ipairs(candidates) do
 			if part.CanCollide == true and part.Transparency < 0.9 then
-				local dy = math.abs(part.Position.Y - stepped.Position.Y)
-				local distXZ = (Vector2.new(part.Position.X, part.Position.Z) - Vector2.new(stepped.Position.X, stepped.Position.Z)).Magnitude
-				if dy <= 1.2 and distXZ >= 2.5 and distXZ <= 28 then
-					local sameParent = (part.Parent == stepped.Parent)
-					local sameName = (part.Name == stepped.Name)
-					if sameParent or sameName then
-						safeTargets[part] = true
-					end
+				local origCol = (marked[part] and marked[part].origColor) or part.Color
+				local matchColor = state.learnedColor and colorsSimilar(origCol, state.learnedColor)
+				local matchGroup = state.learnedParent and part.Parent and part.Parent.Name == state.learnedParent
+
+				if matchColor or matchGroup then
+					safeTargets[part] = true
 				end
 			end
+		end
+
+		if stepped and stepped.CanCollide == true then
+			safeTargets[stepped] = true
 		end
 	end
 
@@ -269,11 +252,9 @@ local function scanCrystals()
 end
 
 local function getStatusSummary()
-	local pName = state.learnedParent or "ninguno"
-	local nName = state.learnedName or "ninguno"
 	local sName = lastSteppedPart and lastSteppedPart.Name or "ninguno"
-	return string.format("Pisado: %s\nAprendido: %s [%s]\nMarcados: %d",
-		sName, nName, pName, state.lastCount)
+	local pName = state.learnedParent or "ninguno"
+	return string.format("Base: %s [%s]\nVerdaderos marcados: %d", sName, pName, state.lastCount)
 end
 
 local sg = Instance.new("ScreenGui")
@@ -390,7 +371,7 @@ Instance.new("UICorner", infoBtn).CornerRadius = UDim.new(0, 8)
 
 local infoBox = Instance.new("TextLabel")
 infoBox.Name = "InfoBox"
-infoBox.Size = UDim2.new(1, 0, 0, 66)
+infoBox.Size = UDim2.new(1, 0, 0, 56)
 infoBox.Position = UDim2.new(0, 0, 1, 6)
 infoBox.BackgroundColor3 = UI.BG
 infoBox.TextColor3 = UI.MUTED
@@ -541,4 +522,3 @@ task.spawn(function()
 	end
 	clearMarks()
 end)
-
