@@ -26,7 +26,6 @@ local UI = {
 	ON_COL   = Color3.fromRGB(0, 195, 115),
 	OFF_COL  = Color3.fromRGB(165, 52, 65),
 	TEXT     = Color3.fromRGB(245, 248, 255),
-	MUTED    = Color3.fromRGB(170, 180, 205),
 }
 
 local state = {
@@ -44,9 +43,6 @@ local function fmtTime(sec)
 	return string.format("%02d:%02d:%02d", h, m, seg)
 end
 
---------------------------------------------------------------------
--- Detector de cristales / escaleras verdaderos (solo marca el verdadero en verde)
---------------------------------------------------------------------
 local marked = {}
 
 local function clearMarks()
@@ -119,7 +115,7 @@ local function hasTrueWord(s)
 		or string.find(l, "segur") ~= nil
 end
 
-local function isIgnoredContainer(part)
+local function isCharacterPart(part)
 	local p = part
 	while p and p ~= workspace do
 		if p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") then
@@ -130,37 +126,20 @@ local function isIgnoredContainer(part)
 	return false
 end
 
-local function isCandidateTile(part)
+local function isBridgePanelCandidate(part)
 	if not part:IsA("BasePart") then return false end
-	if isIgnoredContainer(part) then return false end
+	if isCharacterPart(part) then return false end
 	if part.Transparency >= 0.98 then return false end
 	local sz = part.Size
-	-- Paneles o escalones de puente/escalera
-	if sz.Y > 6 or sz.X < 1.5 or sz.Z < 1.5 or sz.X > 45 or sz.Z > 45 then
+	-- Descarta pisos gigantes del lobby o piezas muy pequeñas/delgadas de decoración
+	if sz.Y > 6 or sz.X < 2.5 or sz.Z < 2.5 or sz.X > 36 or sz.Z > 36 then
 		return false
 	end
-	local nameL = string.lower(part.Name)
-	local parentL = string.lower(part.Parent and part.Parent.Name or "")
-	local grandL = string.lower((part.Parent and part.Parent.Parent) and part.Parent.Parent.Name or "")
-
-	local matOk = (
-		part.Material == Enum.Material.Glass
-		or part.Material == Enum.Material.SmoothPlastic
-		or part.Material == Enum.Material.Neon
-		or part.Material == Enum.Material.ForceField
-		or part.Material == Enum.Material.Plastic
-	)
-	local wordOk = (
-		string.find(nameL, "glass") ~= nil or string.find(nameL, "cristal") ~= nil
-		or string.find(nameL, "tile") ~= nil or string.find(nameL, "panel") ~= nil
-		or string.find(nameL, "step") ~= nil or string.find(nameL, "stair") ~= nil
-		or string.find(nameL, "escal") ~= nil or string.find(nameL, "bridge") ~= nil
-		or string.find(parentL, "glass") ~= nil or string.find(parentL, "cristal") ~= nil
-		or string.find(parentL, "bridge") ~= nil or string.find(parentL, "puente") ~= nil
-		or string.find(parentL, "stair") ~= nil or string.find(parentL, "escal") ~= nil
-		or string.find(grandL, "bridge") ~= nil or string.find(grandL, "puente") ~= nil
-	)
-	return matOk and wordOk
+	-- Excluye baseplates gigantes
+	if sz.X > 28 and sz.Z > 28 then
+		return false
+	end
+	return true
 end
 
 local function hasTriggerOrScript(part)
@@ -183,7 +162,7 @@ local function scanCrystals()
 	local unknowns = {}
 
 	for _, desc in ipairs(workspace:GetDescendants()) do
-		if isCandidateTile(desc) then
+		if isBridgePanelCandidate(desc) then
 			local pName = desc.Name
 			local parName = desc.Parent and desc.Parent.Name or ""
 			local explicitFake = false
@@ -204,7 +183,7 @@ local function scanCrystals()
 			end
 
 			if explicitFake or desc.CanCollide == false or hasFakeWord(pName) or hasFakeWord(parName) then
-				-- Cristal/escalón falso: no se marca
+				-- Falso: no se marca
 			elseif safeTargets[desc] or hasTrueWord(pName) or hasTrueWord(parName) then
 				safeTargets[desc] = true
 			else
@@ -213,7 +192,7 @@ local function scanCrystals()
 		end
 	end
 
-	-- Compara cristales/escalones cercanos de la misma fila/nivel
+	-- Compara paneles cercanos de la misma fila/altura
 	local checked = {}
 	for i = 1, #unknowns do
 		local a = unknowns[i]
@@ -224,7 +203,7 @@ local function scanCrystals()
 				if not checked[b] then
 					local dy = math.abs(a.Position.Y - b.Position.Y)
 					local distXZ = (Vector2.new(a.Position.X, a.Position.Z) - Vector2.new(b.Position.X, b.Position.Z)).Magnitude
-					if dy <= 2.5 and distXZ >= 2 and distXZ <= 35 then
+					if dy <= 2.2 and distXZ >= 2.5 and distXZ <= 32 then
 						table.insert(row, b)
 					end
 				end
@@ -264,8 +243,32 @@ local function scanCrystals()
 	state.lastCount = count
 end
 
+local function debugNearbyParts()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local origin = root and root.Position or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position) or Vector3.zero
+	local found = 0
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if isBridgePanelCandidate(desc) then
+			local d = (desc.Position - origin).Magnitude
+			if d <= 80 then
+				print(string.format("[RodserDebug] %s | Parent=%s | Size=(%.1f,%.1f,%.1f) | Collide=%s | Dist=%.1f",
+					desc.Name,
+					desc.Parent and desc.Parent.Name or "nil",
+					desc.Size.X, desc.Size.Y, desc.Size.Z,
+					tostring(desc.CanCollide),
+					d
+				))
+				found += 1
+				if found >= 12 then break end
+			end
+		end
+	end
+	print("[RodserDebug] Candidatos cercanos encontrados:", found)
+end
+
 --------------------------------------------------------------------
--- Interfaz (Misma base que sí apareció en pantalla + Minimizar)
+-- Interfaz (Misma base funcional + Minimizar)
 --------------------------------------------------------------------
 local sg = Instance.new("ScreenGui")
 sg.Name = "RodserGlassDetectorUI"
@@ -299,7 +302,7 @@ Instance.new("UICorner", bubble).CornerRadius = UDim.new(1, 0)
 
 local panel = Instance.new("Frame")
 panel.Name = "MainBox"
-panel.Size = UDim2.fromOffset(238, 132)
+panel.Size = UDim2.fromOffset(244, 162)
 panel.Position = UDim2.fromOffset(30, 100)
 panel.BackgroundColor3 = UI.BG
 panel.BorderSizePixel = 0
@@ -345,20 +348,20 @@ Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "ToggleBtn"
-toggleBtn.Size = UDim2.new(1, -16, 0, 40)
-toggleBtn.Position = UDim2.fromOffset(8, 36)
+toggleBtn.Size = UDim2.new(1, -16, 0, 38)
+toggleBtn.Position = UDim2.fromOffset(8, 35)
 toggleBtn.BackgroundColor3 = UI.ON_COL
 toggleBtn.TextColor3 = UI.TEXT
 toggleBtn.Font = Enum.Font.GothamBold
 toggleBtn.TextSize = 11
-toggleBtn.Text = CFG.IconOnText .. " CRISTAL VERDADERO: ON"
+toggleBtn.Text = CFG.IconOnText .. " VERDADEROS: ON (0)"
 toggleBtn.Parent = panel
 Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
 
 local refreshBtn = Instance.new("TextButton")
 refreshBtn.Name = "RefreshBtn"
-refreshBtn.Size = UDim2.new(1, -16, 0, 34)
-refreshBtn.Position = UDim2.fromOffset(8, 84)
+refreshBtn.Size = UDim2.new(1, -16, 0, 32)
+refreshBtn.Position = UDim2.fromOffset(8, 79)
 refreshBtn.BackgroundColor3 = UI.BTN
 refreshBtn.TextColor3 = UI.TEXT
 refreshBtn.Font = Enum.Font.GothamBold
@@ -366,6 +369,18 @@ refreshBtn.TextSize = 11
 refreshBtn.Text = "🔄 Escanear escalera/cristal"
 refreshBtn.Parent = panel
 Instance.new("UICorner", refreshBtn).CornerRadius = UDim.new(0, 8)
+
+local infoBtn = Instance.new("TextButton")
+infoBtn.Name = "InfoBtn"
+infoBtn.Size = UDim2.new(1, -16, 0, 30)
+infoBtn.Position = UDim2.fromOffset(8, 117)
+infoBtn.BackgroundColor3 = UI.BAR
+infoBtn.TextColor3 = UI.ACCENT
+infoBtn.Font = Enum.Font.GothamBold
+infoBtn.TextSize = 10
+infoBtn.Text = "🔍 Ver piezas en consola"
+infoBtn.Parent = panel
+Instance.new("UICorner", infoBtn).CornerRadius = UDim.new(0, 8)
 
 local function setMini(yes)
 	state.minimized = yes
@@ -466,6 +481,10 @@ refreshBtn.Activated:Connect(function()
 	clearMarks()
 	pcall(scanCrystals)
 	refreshButtons()
+end)
+
+infoBtn.Activated:Connect(function()
+	pcall(debugNearbyParts)
 end)
 
 pcall(scanCrystals)
