@@ -24,12 +24,12 @@ local CFG = {
 	AIM_CAPTURE_RADIUS_PX = 280,
 	AIM_SMOOTH_MIN = 0.55,
 	AIM_SMOOTH_MAX = 0.99,
-	AIM_RESPONSIVENESS = 28,      -- Compensación de suavizado independiente de FPS
-	AIM_LEAD_TIME = 0.065,          -- Adelanto suave por velocidad del rival
+	AIM_RESPONSIVENESS = 28,
+	AIM_LEAD_TIME = 0.065,
 	PAN_DRAG_THRESHOLD = 16,
-	PAN_COOLDOWN_SECONDS = 0.28,    -- Tiempo limpio para soltar al mover la pantalla
+	PAN_COOLDOWN_SECONDS = 0.28,
 	REQUIRE_VISIBLE_FOR_AIM = true,
-	CANDIDATE_REFRESH_SEC = 0.12,   -- Evita escanear GetDescendants en cada frame
+	CANDIDATE_REFRESH_SEC = 0.08,
 	BIND_RENDER = "RodserHub_AimAntenna_Render",
 	BIND_HEARTBEAT = "RodserHub_AimAntenna_Heartbeat",
 }
@@ -624,8 +624,12 @@ end
 
 local function isSameTeamOrColor(otherPlayer, otherModel)
 	if otherPlayer == player or otherModel == player.Character then return true end
-	if otherPlayer and player.Team and otherPlayer.Team and player.Team == otherPlayer.Team then return true end
-	if otherPlayer and player.TeamColor and otherPlayer.TeamColor and player.TeamColor == otherPlayer.TeamColor then return true end
+	if otherPlayer and player.Team and otherPlayer.Team then
+		return otherPlayer.Team == player.Team
+	end
+	if otherPlayer and player.TeamColor and otherPlayer.TeamColor and not player.Team then
+		if otherPlayer.TeamColor == player.TeamColor then return true end
+	end
 
 	local myKeys = collectColorKeys(player)
 	if player.Character then
@@ -649,16 +653,19 @@ local function cleanTargetName(rawName, isPlayer)
 end
 
 local function getAnchoredBodyPoint(model)
-	if not model then return nil, nil, nil, Vector3.zero end
+	if not model then return nil, nil, nil, Vector3.zero, nil end
 	local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
 	local torso = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or root
 	local head = model:FindFirstChild("Head")
 
-	local anchorPart = root or torso or head or model:FindFirstChildWhichIsA("BasePart")
-	if not anchorPart then return nil, nil, nil, Vector3.zero end
+	local anchorPart = root or torso or head or model:FindFirstChildWhichIsA("BasePart", true)
+	if not anchorPart then return nil, nil, nil, Vector3.zero, nil end
 
+	local basePos = anchorPart.Position
 	local pivotOk, pivotCf = pcall(function() return model:GetPivot() end)
-	local basePos = (pivotOk and pivotCf and pivotCf.Position) or anchorPart.Position
+	if pivotOk and pivotCf then
+		basePos = pivotCf.Position
+	end
 
 	local aimPart = (state.aimPart == "Cabeza" and head and head:IsA("BasePart") and head)
 		or (torso and torso:IsA("BasePart") and torso)
@@ -677,7 +684,9 @@ end
 
 local function isModelAlive(model)
 	local hum = model:FindFirstChildOfClass("Humanoid")
-	if hum then return hum.Health > 0 end
+	if hum then
+		return hum.Health > 0 or hum.MaxHealth <= 0
+	end
 	return true
 end
 
@@ -734,7 +743,7 @@ local function rivalCandidates(originPos, maxDist, mode)
 	end
 
 	for _, desc in ipairs(workspace:GetDescendants()) do
-		if desc:IsA("Humanoid") and desc.Health > 0 then
+		if desc:IsA("Humanoid") and (desc.Health > 0 or desc.MaxHealth <= 0) then
 			local m = desc.Parent
 			if m and m:IsA("Model") and not seenModels[m] and m ~= player.Character then
 				local anchorPart, basePos, aimPos, vel, aimPart = getAnchoredBodyPoint(m)
@@ -930,6 +939,17 @@ local lastTouchPos = {}
 local cachedCandidates = {}
 local lastCandidateScan = 0
 
+local function invalidateCandidateCache()
+	lastCandidateScan = 0
+	cachedCandidates = {}
+end
+
+Players.PlayerAdded:Connect(invalidateCandidateCache)
+Players.PlayerRemoving:Connect(invalidateCandidateCache)
+if player.CharacterAdded then
+	player.CharacterAdded:Connect(invalidateCandidateCache)
+end
+
 local function getPos2D(input)
 	return Vector2.new(input.Position.X, input.Position.Y)
 end
@@ -964,11 +984,13 @@ local function findVisibleRivalInCircle(cam, rivalList)
 
 	for _, r in ipairs(rivalList) do
 		if r.model and r.model.Parent and isModelAlive(r.model) then
-			local _, _, aimPos, vel, aimPart = getAnchoredBodyPoint(r.model)
+			local _, basePos, aimPos, vel, aimPart = getAnchoredBodyPoint(r.model)
 			if aimPos then
+				r.anchorPos = basePos or r.anchorPos
 				r.aimPos = aimPos
 				r.vel = vel
 				r.aimPart = aimPart
+				r.dist = (r.anchorPos - camPos).Magnitude
 				local visibleOk = (not CFG.REQUIRE_VISIBLE_FOR_AIM) or isTargetVisible(camPos, aimPos, r.model)
 				if visibleOk then
 					local scr, onScreen = cam:WorldToViewportPoint(aimPos)
@@ -1084,7 +1106,6 @@ local function updateRenderLoop(dt)
 	end
 end
 
-local lastHeartbeatCandidate = nil
 local function updateHeartbeatLoop(dt)
 	if not state.unlocked or remoteLocked or remotePaused or not state.aimOn then return end
 	if os.clock() < panCooldownUntil then return end
@@ -1101,4 +1122,3 @@ RunService:BindToRenderStep(CFG.BIND_RENDER, Enum.RenderPriority.Last.Value, upd
 
 pcall(function() RunService:UnbindFromHeartbeat(CFG.BIND_HEARTBEAT) end)
 RunService:BindToHeartbeat(CFG.BIND_HEARTBEAT, updateHeartbeatLoop)
-
