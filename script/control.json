@@ -6,9 +6,9 @@
   "min_version": "1.0.0",
   "status_message": "Sistema operativo",
   "public_key": "Japones",
-  "active_script": "Cristales.lua",
-  "script_raw_url": "https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Cristales.lua",
-  "loader_command": "loadstring(game:HttpGet(\"https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Cristales.lua\"))()",
+  "active_script": "Duels.lua",
+  "script_raw_url": "https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Duels.lua",
+  "loader_command": "loadstring(game:HttpGet(\"https:\/\/raw.githubusercontent.com\/rodservargas-creator\/RODSER-HUB\/main\/script\/Duels.lua\"))()",
   "duration_hours": 24,
   "rotate_invalidates_old": false,
   "online_window_sec": 90,
@@ -20,5 +20,5 @@
     "cliente_1797309612269",
     "4"
   ],
-  "updated_at_ms": 1797376347681
+  "updated_at_ms": 1797813939500
 }
